@@ -1,5 +1,9 @@
 import json
+import logging
 from bson import Int64, ObjectId
+
+
+logger = logging.getLogger(__name__)
 
 
 def sync_products(db, mysql_products, new_product_specs=None):
@@ -116,7 +120,17 @@ def record_event(db, event_doc, invalidate_recent_views_fn=None):
             from redis_store.interfaces import invalidate_recent_views
 
             invalidate_recent_views_fn = invalidate_recent_views
-        invalidate_recent_views_fn(int(doc["user_id"]))
+        from redis.exceptions import RedisError
+
+        try:
+            invalidate_recent_views_fn(int(doc["user_id"]))
+        except RedisError:
+            logger.warning(
+                "Could not invalidate recent-view cache for user_id=%s; "
+                "the cache will expire by TTL.",
+                int(doc["user_id"]),
+                exc_info=True,
+            )
 
     return event_id
 
