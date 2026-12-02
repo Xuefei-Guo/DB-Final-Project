@@ -1,13 +1,5 @@
 
-import importlib.util
-
-spec = importlib.util.spec_from_file_location(
-    "redis_interfaces",
-    "redis/interfaces.py",
-)
-
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+from redis_store import interfaces as module
 
 
 # Test 1: Create session

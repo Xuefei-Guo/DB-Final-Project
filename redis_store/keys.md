@@ -91,3 +91,29 @@ Cache invalidation:
 
 If cache invalidation fails, stale results may remain
 until the cache expires.
+
+## 4. Dataset Session Initialization
+
+Run the loader from the project root after MySQL has been loaded:
+
+```sh
+python -m redis_store.load
+```
+
+The loader reads `data/redis/sessions.jsonl`, verifies that every user exists
+in MySQL, and requires Sarah to have at least two devices. It creates each
+session with a new ID and starts the 30-minute inactivity TTL at load time.
+It clears `recent_views:*` keys after the session set is created. Existing
+sessions are preserved by default; pass `--replace-sessions` to remove older
+session keys after successfully creating the new set. The command prints the
+created session IDs as JSON lines so they can be used for the cross-device
+walkthrough.
+
+The loader does not modify MySQL carts. To look up the current cart,
+`active_cart_for_session(session_id, connection)` validates and refreshes the
+Redis session, then calls MySQL's `active_cart_by_user_id(user_id)` interface.
+The result includes the same `cart_id` for sessions from either device, or
+`null` when no active cart exists. When the application opens a cart,
+`open_cart_for_session(session_id)` calls MySQL's `open_cart(user_id, device)`
+transaction. MySQL creates a cart if needed and updates `last_device` and
+`updated_at` on the restored cart.
