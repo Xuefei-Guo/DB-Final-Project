@@ -111,8 +111,12 @@ def record_event(db, event_doc, invalidate_recent_views_fn=None):
     result = db.events.update_one({"_id": event_id}, {"$setOnInsert": doc}, upsert=True)
 
     if result.upserted_id is not None and doc["event_type"] == "VIEW":
-        if invalidate_recent_views_fn is not None:
-            invalidate_recent_views_fn(int(doc["user_id"]))
+        if invalidate_recent_views_fn is None:
+            # Import lazily so non-VIEW event writes do not depend on Redis.
+            from redis_store.interfaces import invalidate_recent_views
+
+            invalidate_recent_views_fn = invalidate_recent_views
+        invalidate_recent_views_fn(int(doc["user_id"]))
 
     return event_id
 
