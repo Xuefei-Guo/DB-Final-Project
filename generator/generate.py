@@ -7,13 +7,19 @@ from datetime import datetime, timedelta, timezone
 
 
 def format_utc(dt):
-    """Format datetime as RFC 3339 UTC string with millisecond precision."""
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    """Format an aware datetime as an RFC 3339 UTC millisecond string."""
+    if dt.utcoffset() is None:
+        raise ValueError("Datetime must include a timezone")
+    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def format_mysql_dt(dt):
-    """Format datetime for MySQL DATETIME(6)."""
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    """Format an aware datetime as UTC DATETIME(6), at millisecond precision."""
+    if dt.utcoffset() is None:
+        raise ValueError("Datetime must include a timezone")
+    dt = dt.astimezone(timezone.utc)
+    dt = dt.replace(microsecond=dt.microsecond // 1000 * 1000)
+    return dt.strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
 def generate_dataset(mode="small", seed=42, output_dir="data"):
@@ -22,8 +28,10 @@ def generate_dataset(mode="small", seed=42, output_dir="data"):
     os.makedirs(os.path.join(output_dir, "mongo"), exist_ok=True)
     os.makedirs(os.path.join(output_dir, "redis"), exist_ok=True)
 
-    as_of_dt = datetime(2026, 11, 20, 18, 0, 0, tzinfo=timezone.utc)
-    start_12m_dt = as_of_dt - timedelta(days=365)
+    # Record one UTC generation time for the batch, at millisecond precision.
+    generated_at = datetime.now(timezone.utc)
+    generated_at = generated_at.replace(microsecond=generated_at.microsecond // 1000 * 1000)
+    start_12m_dt = generated_at - timedelta(days=365)
 
     if mode == "small":
         num_users = 20
@@ -162,8 +170,8 @@ def generate_dataset(mode="small", seed=42, output_dir="data"):
         "cart_id": sarah_active_cart_id,
         "user_id": sarah_user_id,
         "status": "ACTIVE",
-        "created_at": format_mysql_dt(as_of_dt - timedelta(days=2)),
-        "updated_at": format_mysql_dt(as_of_dt - timedelta(hours=1)),
+        "created_at": format_mysql_dt(generated_at - timedelta(days=2)),
+        "updated_at": format_mysql_dt(generated_at - timedelta(hours=1)),
         "last_device": "phone",
         "item_count": 2,
         "version": 2,

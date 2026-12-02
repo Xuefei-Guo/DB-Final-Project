@@ -27,93 +27,94 @@ def create_collections(db):
                     },
                 },
             },
-            "allOf": [
+            "oneOf": [
                 {
-                    "if": {"properties": {"category_name": {"const": "fashion"}}},
-                    "then": {
-                        "properties": {
-                            "attributes": {
-                                "required": ["material"],
-                                "properties": {"material": {"bsonType": "string"}},
-                            },
-                            "variants": {
-                                "items": {
-                                    "properties": {
-                                        "attributes": {
-                                            "anyOf": [
-                                                {"maxProperties": 0},
-                                                {
-                                                    "required": ["color", "size_code"],
-                                                    "properties": {
-                                                        "color": {"bsonType": "string"},
-                                                        "size_code": {"bsonType": "string"},
-                                                    },
+                    "properties": {
+                        "category_name": {"enum": ["fashion"]},
+                        "attributes": {
+                            "required": ["material"],
+                            "properties": {"material": {"bsonType": "string"}},
+                        },
+                        "variants": {
+                            "items": {
+                                "properties": {
+                                    "attributes": {
+                                        "anyOf": [
+                                            {"maxProperties": 0},
+                                            {
+                                                "required": ["color", "size_code"],
+                                                "properties": {
+                                                    "color": {"bsonType": "string"},
+                                                    "size_code": {"bsonType": "string"},
                                                 },
-                                            ]
-                                        }
+                                            },
+                                        ]
                                     }
                                 }
-                            },
-                        }
-                    },
+                            }
+                        },
+                    }
                 },
                 {
-                    "if": {"properties": {"category_name": {"const": "headphones"}}},
-                    "then": {
-                        "properties": {
-                            "attributes": {
-                                "required": ["battery_minutes", "connectivity", "weight_g"],
-                                "properties": {
-                                    "battery_minutes": {"bsonType": "int"},
-                                    "connectivity": {
-                                        "bsonType": "array",
-                                        "items": {"bsonType": "string"},
-                                    },
-                                    "weight_g": {"bsonType": "int"},
+                    "properties": {
+                        "category_name": {"enum": ["headphones"]},
+                        "attributes": {
+                            "required": ["battery_minutes", "connectivity", "weight_g"],
+                            "properties": {
+                                "battery_minutes": {"bsonType": "int"},
+                                "connectivity": {
+                                    "bsonType": "array",
+                                    "items": {"bsonType": "string"},
                                 },
+                                "weight_g": {"bsonType": "int"},
                             },
-                            "variants": {
-                                "items": {
-                                    "properties": {
-                                        "attributes": {
-                                            "properties": {"color": {"bsonType": "string"}}
-                                        }
+                        },
+                        "variants": {
+                            "items": {
+                                "properties": {
+                                    "attributes": {
+                                        "properties": {"color": {"bsonType": "string"}}
                                     }
                                 }
-                            },
-                        }
-                    },
+                            }
+                        },
+                    }
                 },
                 {
-                    "if": {"properties": {"category_name": {"const": "home_decor"}}},
-                    "then": {
-                        "properties": {
-                            "attributes": {
-                                "required": ["ceramic_type", "care_instructions", "weight_g"],
-                                "properties": {
-                                    "ceramic_type": {"bsonType": "string"},
-                                    "care_instructions": {"bsonType": "string"},
-                                    "weight_g": {"bsonType": "int"},
-                                    "width_mm": {"bsonType": "int", "minimum": 1},
-                                    "height_mm": {"bsonType": "int", "minimum": 1},
-                                    "depth_mm": {"bsonType": "int", "minimum": 1},
-                                },
+                    "properties": {
+                        "category_name": {"enum": ["home_decor"]},
+                        "attributes": {
+                            "required": ["ceramic_type", "care_instructions", "weight_g"],
+                            "properties": {
+                                "ceramic_type": {"bsonType": "string"},
+                                "care_instructions": {"bsonType": "string"},
+                                "weight_g": {"bsonType": "int"},
+                                "width_mm": {"bsonType": "int", "minimum": 1},
+                                "height_mm": {"bsonType": "int", "minimum": 1},
+                                "depth_mm": {"bsonType": "int", "minimum": 1},
                             },
-                            "variants": {
-                                "items": {
-                                    "properties": {
-                                        "attributes": {
-                                            "properties": {
-                                                "width_mm": {"bsonType": "int", "minimum": 1},
-                                                "height_mm": {"bsonType": "int", "minimum": 1},
-                                                "depth_mm": {"bsonType": "int", "minimum": 1},
-                                            }
+                        },
+                        "variants": {
+                            "items": {
+                                "properties": {
+                                    "attributes": {
+                                        "properties": {
+                                            "width_mm": {"bsonType": "int", "minimum": 1},
+                                            "height_mm": {"bsonType": "int", "minimum": 1},
+                                            "depth_mm": {"bsonType": "int", "minimum": 1},
                                         }
                                     }
                                 }
-                            },
+                            }
+                        },
+                    }
+                },
+                {
+                    "properties": {
+                        "category_name": {
+                            "not": {"enum": ["fashion", "headphones", "home_decor"]}
                         }
-                    },
+                    }
                 },
             ],
         }
@@ -148,18 +149,18 @@ def create_collections(db):
                 "variant_id": {"bsonType": "long"},
                 "cart_action": {"enum": ["ADD", "SET_QUANTITY", "REMOVE"]},
             },
-            "allOf": [
+            "oneOf": [
                 {
-                    "if": {"properties": {"event_type": {"enum": ["VIEW", "CLICK"]}}},
-                    "then": {"required": ["product_id"]},
+                    "properties": {"event_type": {"enum": ["VIEW", "CLICK"]}},
+                    "required": ["product_id"],
                 },
                 {
-                    "if": {"properties": {"event_type": {"const": "SEARCH"}}},
-                    "then": {"required": ["search_term"]},
+                    "properties": {"event_type": {"enum": ["SEARCH"]}},
+                    "required": ["search_term"],
                 },
                 {
-                    "if": {"properties": {"event_type": {"const": "CART_ACTION"}}},
-                    "then": {"required": ["cart_id", "variant_id", "cart_action"]},
+                    "properties": {"event_type": {"enum": ["CART_ACTION"]}},
+                    "required": ["cart_id", "variant_id", "cart_action"],
                 },
             ],
         }

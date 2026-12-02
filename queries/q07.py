@@ -8,6 +8,24 @@ import pymysql
 from mysql.db import get_connection
 
 
+SQL = """
+    SELECT
+        c.cart_id,
+        c.last_device,
+        c.item_count,
+        COALESCE(
+            SUM(ci.quantity * CAST(pv.unit_price_cents AS DECIMAL(65, 0))),
+            0
+        ) AS subtotal_cents
+    FROM carts AS c
+    LEFT JOIN cart_items AS ci ON ci.cart_id = c.cart_id
+    LEFT JOIN product_variants AS pv ON pv.variant_id = ci.variant_id
+    WHERE c.status = 'ACTIVE'
+    GROUP BY c.cart_id, c.last_device, c.item_count
+    ORDER BY c.cart_id;
+"""
+
+
 def q07(connection) -> list[dict]:
     """Return each active cart's last device, total units, and subtotal in cents.
 
@@ -15,22 +33,7 @@ def q07(connection) -> list[dict]:
     The caller owns the connection and transaction; this function manages its cursor.
     """
     with connection.cursor() as cursor:
-        cursor.execute("""
-            SELECT
-                c.cart_id,
-                c.last_device,
-                c.item_count,
-                COALESCE(
-                    SUM(ci.quantity * CAST(pv.unit_price_cents AS DECIMAL(65, 0))),
-                    0
-                ) AS subtotal_cents
-            FROM carts AS c
-            LEFT JOIN cart_items AS ci ON ci.cart_id = c.cart_id
-            LEFT JOIN product_variants AS pv ON pv.variant_id = ci.variant_id
-            WHERE c.status = 'ACTIVE'
-            GROUP BY c.cart_id, c.last_device, c.item_count
-            ORDER BY c.cart_id;
-        """)
+        cursor.execute(SQL)
         results = list(cursor.fetchall())
     # MySQL SUM returns Decimal; preserve integer cents in the Python result.
     for row in results:

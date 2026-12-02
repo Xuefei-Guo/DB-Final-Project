@@ -5,16 +5,28 @@ from bson import Int64, ObjectId
 def sync_products(db, mysql_products, new_product_specs=None):
     """
     Sync product_id, name, and category_name from A's product_catalog.
-    New products require initial attributes and variants; existing ones only update name/category_name.
+    New products and category changes require complete attributes and variants.
     """
     new_product_specs = new_product_specs or {}
     for item in mysql_products:
         pid = Int64(item["product_id"])
         existing = db.catalog.find_one({"product_id": pid})
         if existing:
+            fields = {"name": item["name"], "category_name": item["category_name"]}
+            if existing["category_name"] != item["category_name"]:
+                spec = new_product_specs.get(int(pid))
+                if not spec:
+                    raise ValueError(f"Missing attributes/variants for category change of product_id={pid}")
+                variants = [
+                    {"variant_id": Int64(v["variant_id"]), "attributes": v["attributes"]}
+                    for v in spec["variants"]
+                ]
+                _validate_unique_variants(variants)
+                # Change the category and its specifications in the same document update.
+                fields.update({"attributes": spec["attributes"], "variants": variants})
             db.catalog.update_one(
                 {"product_id": pid},
-                {"$set": {"name": item["name"], "category_name": item["category_name"]}},
+                {"$set": fields},
             )
         else:
             spec = new_product_specs.get(int(pid))

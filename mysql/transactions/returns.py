@@ -52,8 +52,8 @@ def request_return(
     This operation owns its transaction; it does not refund or change stock.
     """
     for name, value in (("user_id", user_id), ("order_item_id", order_item_id)):
-        if type(value) is not int or not 1 <= value <= 2**53 - 1:
-            raise ValueError(f"{name} must be a positive integer no greater than 2^53 - 1.")
+        if type(value) is not int or not 1 <= value <= 2**63 - 1:
+            raise ValueError(f"{name} must be a positive integer no greater than 2^63 - 1.")
     if type(quantity) is not int or not 1 <= quantity <= 2**31 - 1:
         raise ValueError("quantity must be a positive integer within the INT range.")
     if resolution not in ("REFUND", "EXCHANGE"):
@@ -62,7 +62,7 @@ def request_return(
         raise ValueError("reason must contain 1 to 255 characters after trimming.")
     reason = reason.strip()
     if resolution == "EXCHANGE":
-        if type(exchange_variant_id) is not int or not 1 <= exchange_variant_id <= 2**53 - 1:
+        if type(exchange_variant_id) is not int or not 1 <= exchange_variant_id <= 2**63 - 1:
             raise ValueError("EXCHANGE requires a valid exchange_variant_id.")
     elif exchange_variant_id is not None:
         raise ValueError("REFUND must not include exchange_variant_id.")
@@ -135,7 +135,7 @@ def request_return(
                         ) VALUES (%s, %s, %s, 'REQUESTED', %s, %s, %s);
                     """, (order_item_id, quantity, resolution, reason, now, now))
                     return_id = cursor.lastrowid
-                    if not 1 <= return_id <= 2**53 - 1:
+                    if not 1 <= return_id <= 2**63 - 1:
                         raise ValueError("The generated return_id exceeds the shared project ID range.")
                     if resolution == "REFUND":
                         # The refund amount remains unknown until the return is completed.
@@ -183,8 +183,8 @@ def update_return_status(
     This operation owns its transaction and never refunds or changes stock.
     Use complete_return to move a received request to COMPLETED.
     """
-    if type(return_id) is not int or not 1 <= return_id <= 2**53 - 1:
-        raise ValueError("return_id must be a positive integer no greater than 2^53 - 1.")
+    if type(return_id) is not int or not 1 <= return_id <= 2**63 - 1:
+        raise ValueError("return_id must be a positive integer no greater than 2^63 - 1.")
     if target_status not in ("REQUESTED", "IN_TRANSIT", "RECEIVED", "COMPLETED", "REJECTED"):
         raise ValueError("target_status must be a valid return status.")
 
@@ -275,8 +275,8 @@ def complete_return(return_id: int, *, restock_returned: bool) -> dict:
     request always returns its stored result without repeating any side effects.
     This operation owns its connection and transaction. No payment service is called.
     """
-    if type(return_id) is not int or not 1 <= return_id <= 2**53 - 1:
-        raise ValueError("return_id must be a positive integer no greater than 2^53 - 1.")
+    if type(return_id) is not int or not 1 <= return_id <= 2**63 - 1:
+        raise ValueError("return_id must be a positive integer no greater than 2^63 - 1.")
     if type(restock_returned) is not bool:
         raise ValueError("restock_returned must be a boolean inspection decision.")
 

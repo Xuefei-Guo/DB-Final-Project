@@ -20,15 +20,8 @@ spec.loader.exec_module(module)
 
 TEST_USER_ID = 90000000001
 
-AS_OF = datetime(
-    2026, 11, 23, 18, 0, 0,
-    tzinfo=timezone.utc,
-)
-
-OTHER_AS_OF = datetime(
-    2026, 11, 22, 18, 0, 0,
-    tzinfo=timezone.utc,
-)
+MONGO_DB = object()
+MYSQL_CONNECTION = object()
 
 MOCK_VIEWS = [
     {
@@ -52,7 +45,13 @@ MOCK_VIEWS = [
 key = f"recent_views:{TEST_USER_ID}"
 
 
-def mock_recent_views(user_id, as_of):
+def mock_sarah_user_id(connection):
+    assert connection is MYSQL_CONNECTION
+    return TEST_USER_ID
+
+
+def mock_recent_views(db, user_id):
+    assert db is MONGO_DB
     assert user_id == TEST_USER_ID
     return MOCK_VIEWS
 
@@ -62,14 +61,14 @@ def main():
 
     try:
         with patch.object(
-            module,
-            "fetch_recent_views",
-            side_effect=mock_recent_views,
+            module, "get_sarah_user_id", side_effect=mock_sarah_user_id
+        ), patch.object(
+            module, "recent_views", side_effect=mock_recent_views
         ) as mock_fetch:
 
             print("\nTEST 1: Cache miss")
 
-            result1 = module.q02(TEST_USER_ID, AS_OF)
+            result1 = module.q02(MONGO_DB, MYSQL_CONNECTION)
 
             assert len(result1) == 2
             assert result1[0]["product_id"] == "101"
@@ -79,7 +78,7 @@ def main():
 
             print("\nTEST 2: Cache hit")
 
-            result2 = module.q02(TEST_USER_ID, AS_OF)
+            result2 = module.q02(MONGO_DB, MYSQL_CONNECTION)
 
             assert result2 == result1
             assert mock_fetch.call_count == 1
@@ -93,9 +92,10 @@ def main():
             assert 0 < ttl <= 300
             print("PASS: TTL =", ttl)
 
-            print("\nTEST 4: Different as_of")
+            print("\nTEST 4: Refresh after cache removal")
 
-            module.q02(TEST_USER_ID, OTHER_AS_OF)
+            module.client.delete(key)
+            module.q02(MONGO_DB, MYSQL_CONNECTION)
 
             assert mock_fetch.call_count == 2
             print("PASS: Cache refreshed")
@@ -106,12 +106,12 @@ def main():
 
             with patch.object(
                 module,
-                "fetch_recent_views",
+                "recent_views",
                 return_value=[],
             ) as empty_fetch:
 
-                assert module.q02(TEST_USER_ID, AS_OF) == []
-                assert module.q02(TEST_USER_ID, AS_OF) == []
+                assert module.q02(MONGO_DB, MYSQL_CONNECTION) == []
+                assert module.q02(MONGO_DB, MYSQL_CONNECTION) == []
                 assert empty_fetch.call_count == 1
 
             print("PASS: Empty array was cached")

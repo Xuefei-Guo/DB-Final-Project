@@ -1,5 +1,6 @@
 
 import json
+import os
 import secrets
 from datetime import datetime, timezone
 
@@ -11,9 +12,8 @@ RECENT_VIEWS_TTL = 300
 
 VALID_DEVICES = {"phone", "tablet", "laptop", "desktop"}
 
-client = redis.Redis(
-    host="localhost",
-    port=6379,
+client = redis.Redis.from_url(
+    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
     decode_responses=True,
 )
 
@@ -30,8 +30,8 @@ def utc_now():
 def create_session(user_id: int, device: str) -> str:
     """Create a session for an authenticated user."""
 
-    if not 0 < user_id <= 2**53 - 1:
-        raise ValueError("Invalid user ID")
+    if type(user_id) is not int or not 1 <= user_id <= 2**63 - 1:
+        raise ValueError("user_id must be a positive integer no greater than 2^63 - 1.")
 
     if device not in VALID_DEVICES:
         raise ValueError("Invalid device")

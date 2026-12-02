@@ -47,7 +47,6 @@ Data type: String (JSON)
 TTL: 300 seconds (5 minutes)
 
 Fields:
-- `as_of`: Query reference time in UTC.
 - `items`: Array containing at most five recently viewed products.
 
 Each item contains:
@@ -59,7 +58,6 @@ Example:
 
 ```json
 {
-  "as_of": "2026-11-23T18:00:00.000Z",
   "items": [
     {
       "product_id": "101",
@@ -74,15 +72,17 @@ Example:
 
 Cache hit:
 - The Redis key exists.
-- The cached as_of matches the requested as_of.
+- The key has not expired.
 - Return the cached items.
 
 Cache miss:
-- Query MongoDB through recent_views(user_id, as_of).
+- Find Sarah automatically in MySQL, then query MongoDB through
+  `recent_views(db, user_id)`, which uses the current UTC time internally.
 - Store the result in Redis with a 300-second TTL.
 - Return the result.
 
-An empty result array is also cached.
+An empty result array is also cached. No user ID or cutoff time is entered
+when running Q2. Cached results can be up to five minutes old.
 
 Cache invalidation:
 - When a new VIEW event is successfully written to MongoDB,

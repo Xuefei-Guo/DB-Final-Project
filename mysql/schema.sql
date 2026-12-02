@@ -197,7 +197,8 @@ CREATE TABLE IF NOT EXISTS order_items (
         CHECK (restocking_fee_cents >= 0)
 ) ENGINE=InnoDB;
 
--- Record one approved payment per order using a payment-provider token.
+-- Store at most one approved payment per order using a provider token.
+-- Confirmed, shipped, and delivered orders require one; cancelled orders may have none.
 -- Never store full card numbers; use simulated provider tokens for this project.
 -- Checkout must write the order and payment together and verify equal amounts.
 CREATE TABLE IF NOT EXISTS payments (

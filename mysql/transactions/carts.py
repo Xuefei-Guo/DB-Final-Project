@@ -12,8 +12,8 @@ def open_cart(user_id: int, device: str) -> dict:
     preserves its contents, count, and version.
     This operation owns its connection and commits or rolls back its transaction.
     """
-    if type(user_id) is not int or not 1 <= user_id <= 2**53 - 1:
-        raise ValueError("user_id must be a positive integer no greater than 2^53 - 1.")
+    if type(user_id) is not int or not 1 <= user_id <= 2**63 - 1:
+        raise ValueError("user_id must be a positive integer no greater than 2^63 - 1.")
     if device not in ("tablet", "laptop", "phone", "desktop"):
         raise ValueError("device must be tablet, laptop, phone, or desktop.")
 
@@ -50,7 +50,7 @@ def open_cart(user_id: int, device: str) -> dict:
                         VALUES (%s, 'ACTIVE', %s, %s, %s);
                     """, (user_id, now, now, device))
                     cart_id = cursor.lastrowid
-                    if not 1 <= cart_id <= 2**53 - 1:
+                    if not 1 <= cart_id <= 2**63 - 1:
                         raise ValueError("The generated cart_id exceeds the shared project ID range.")
                 else:
                     cart_id = active_cart["cart_id"]
@@ -91,8 +91,8 @@ def set_cart_item_quantity(
     supplying one stable event ID that is reused for any delivery retries.
     """
     for name, value in (("user_id", user_id), ("cart_id", cart_id), ("variant_id", variant_id)):
-        if type(value) is not int or not 1 <= value <= 2**53 - 1:
-            raise ValueError(f"{name} must be a positive integer no greater than 2^53 - 1.")
+        if type(value) is not int or not 1 <= value <= 2**63 - 1:
+            raise ValueError(f"{name} must be a positive integer no greater than 2^63 - 1.")
     if type(quantity) is not int or not 0 <= quantity <= 2**31 - 1:
         raise ValueError("quantity must be an integer between 0 and 2^31 - 1.")
     if type(expected_version) is not int or expected_version < 1:

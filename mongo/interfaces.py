@@ -3,13 +3,6 @@ from datetime import datetime, timezone
 from bson import Int64
 
 
-def _parse_utc(as_of):
-    """Parse RFC 3339 string or datetime object into UTC-aware datetime."""
-    if isinstance(as_of, datetime):
-        return as_of.astimezone(timezone.utc) if as_of.tzinfo else as_of.replace(tzinfo=timezone.utc)
-    return datetime.fromisoformat(as_of.replace("Z", "+00:00")).astimezone(timezone.utc)
-
-
 def _subtract_six_calendar_months(dt):
     """Subtract 6 calendar months in UTC, clamping to the last day of the target month if needed."""
     year = dt.year
@@ -22,12 +15,13 @@ def _subtract_six_calendar_months(dt):
     return dt.replace(year=year, month=month, day=day)
 
 
-def recent_views(db, user_id, as_of):
+def recent_views(db, user_id):
     """
     Read-only interface for C (Q2 cache miss fallback).
-    Returns up to 5 distinct viewed products in the past 6 calendar months up to as_of.
+    Returns up to 5 distinct products viewed within the past 6 calendar months.
     """
-    end_dt = _parse_utc(as_of)
+    end_dt = datetime.now(timezone.utc)
+    end_dt = end_dt.replace(microsecond=end_dt.microsecond // 1000 * 1000)
     start_dt = _subtract_six_calendar_months(end_dt)
 
     pipeline = [

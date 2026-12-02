@@ -1,22 +1,12 @@
-# Parameters: as_of (RFC 3339 UTC string or datetime)
-
-from datetime import datetime, timezone
+"""Q5: Count all product-page views, including products with zero views."""
 
 
-def _parse_utc(as_of):
-    if isinstance(as_of, datetime):
-        return as_of.astimezone(timezone.utc) if as_of.tzinfo else as_of.replace(tzinfo=timezone.utc)
-    return datetime.fromisoformat(as_of.replace("Z", "+00:00")).astimezone(timezone.utc)
-
-
-def q05(db, as_of):
+def q05(db):
     """
-    Q5: Product view counts up to as_of.
+    Q5: Count all product-page views without a time filter.
     Returns every catalog product with product_id, name, and view_count (0 if never viewed),
     sorted by view_count DESC, product_id ASC.
     """
-    end_dt = _parse_utc(as_of)
-
     pipeline = [
         {
             "$lookup": {
@@ -29,7 +19,6 @@ def q05(db, as_of):
                                 "$and": [
                                     {"$eq": ["$event_type", "VIEW"]},
                                     {"$eq": ["$product_id", "$$pid"]},
-                                    {"$lte": ["$occurred_at", end_dt]},
                                 ]
                             }
                         }

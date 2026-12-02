@@ -15,7 +15,7 @@ from mysql.db import get_connection
 #   A UTF-8 BOM is accepted. Use standard CSV quoting for commas and newlines.
 # - Include a header with every schema.sql column, in any order, except the
 #   generated carts.active_user_id. Include a header even when a table has no rows.
-# - All *_id values must be positive decimal integers up to 2^53 - 1. Include
+# - All *_id values must be positive decimal integers up to 2^63 - 1. Include
 #   the original IDs explicitly; the loader must not generate replacement IDs.
 # - Write integer money amounts in cents and BOOLEAN values as 0 or 1.
 # - Write UTC dates as YYYY-MM-DD HH:MM:SS.ffffff, without a timezone suffix.
@@ -86,8 +86,8 @@ def load_data(data_dir: Path = DATA_DIR) -> dict[str, int]:
                                         if not value.isascii() or not value.isdecimal():
                                             raise ValueError("must be a nonnegative integer")
                                         value = int(value)
-                                        if name.endswith("_id") and not 1 <= value <= 2**53 - 1:
-                                            raise ValueError("must be a positive ID up to 2^53 - 1")
+                                        if name.endswith("_id") and not 1 <= value <= 2**63 - 1:
+                                            raise ValueError("must be a positive ID up to 2^63 - 1")
                                     elif column_type.startswith("datetime"):
                                         timestamp = datetime.strptime(value, DATETIME_FORMAT)
                                         if timestamp.strftime(DATETIME_FORMAT) != value or timestamp.microsecond % 1000:

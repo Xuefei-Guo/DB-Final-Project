@@ -8,6 +8,29 @@ import pymysql
 from mysql.db import get_connection
 
 
+SQL = """
+    SELECT
+        r.return_id,
+        oi.order_item_id,
+        oi.product_name_snapshot,
+        pv.sku,
+        r.quantity,
+        r.resolution,
+        r.status,
+        rf.refund_amount_cents,
+        COALESCE(rf.restocking_fee_cents, 0) AS restocking_fee_cents
+    FROM returns AS r
+    JOIN order_items AS oi ON oi.order_item_id = r.order_item_id
+    JOIN orders AS o ON o.order_id = oi.order_id
+    JOIN carts AS c ON c.cart_id = o.cart_id
+    JOIN users AS u ON u.user_id = c.user_id
+    JOIN product_variants AS pv ON pv.variant_id = oi.variant_id
+    LEFT JOIN return_refunds AS rf ON rf.return_id = r.return_id
+    WHERE u.name = 'Sarah'
+    ORDER BY r.requested_at DESC, r.return_id DESC;
+"""
+
+
 def q09(connection) -> list[dict]:
     """Return Sarah's return records, current statuses, and amounts in cents.
 
@@ -15,27 +38,7 @@ def q09(connection) -> list[dict]:
     The caller owns the connection and transaction; this function manages its cursor.
     """
     with connection.cursor() as cursor:
-        cursor.execute("""
-            SELECT
-                r.return_id,
-                oi.order_item_id,
-                oi.product_name_snapshot,
-                pv.sku,
-                r.quantity,
-                r.resolution,
-                r.status,
-                rf.refund_amount_cents,
-                COALESCE(rf.restocking_fee_cents, 0) AS restocking_fee_cents
-            FROM returns AS r
-            JOIN order_items AS oi ON oi.order_item_id = r.order_item_id
-            JOIN orders AS o ON o.order_id = oi.order_id
-            JOIN carts AS c ON c.cart_id = o.cart_id
-            JOIN users AS u ON u.user_id = c.user_id
-            JOIN product_variants AS pv ON pv.variant_id = oi.variant_id
-            LEFT JOIN return_refunds AS rf ON rf.return_id = r.return_id
-            WHERE u.name = 'Sarah'
-            ORDER BY r.requested_at DESC, r.return_id DESC;
-        """)
+        cursor.execute(SQL)
         return list(cursor.fetchall())
 
 

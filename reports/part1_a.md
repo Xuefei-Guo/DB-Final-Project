@@ -162,14 +162,14 @@ erDiagram
     SHIPPING_OPTIONS ||--o{ ORDERS : selected
     ORDERS ||--|{ ORDER_ITEMS : contains
     PRODUCT_VARIANTS ||--o{ ORDER_ITEMS : purchased
-    ORDERS ||--|| PAYMENTS : paid
+    ORDERS ||--o| PAYMENTS : paid
     ORDER_ITEMS ||--o| RETURNS : returned
     RETURNS ||--o| RETURN_REFUNDS : refunded
     RETURNS ||--o| RETURN_EXCHANGES : exchanged
     PRODUCT_VARIANTS ||--o{ RETURN_EXCHANGES : replacement
 ```
 
-> **Note:** Each return has exactly one detail record: either a refund or an exchange.
+> **Note:** Each return has exactly one detail record: either a refund or an exchange. An order has zero or one payment; confirmed, shipped, and delivered orders require an approved payment.
 
 TODO: Insert the rendered ERD in the final PDF or Word report.
 

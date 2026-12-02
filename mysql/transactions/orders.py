@@ -98,7 +98,7 @@ def _read_order(cursor, order_id):
         WHERE order_id = %s;
     """, (order_id,))
     order["payment"] = cursor.fetchone()
-    if order["payment"] is None:
+    if order["payment"] is None and order["status"] != "CANCELLED":
         raise ValueError("The order has no approved payment record.")
     return order
 
@@ -116,14 +116,14 @@ def preview_checkout(
     Checkout must recheck the quote and stock before placing an order.
     """
     for name, value in (("user_id", user_id), ("cart_id", cart_id)):
-        if type(value) is not int or not 1 <= value <= 2**53 - 1:
-            raise ValueError(f"{name} must be a positive integer no greater than 2^53 - 1.")
+        if type(value) is not int or not 1 <= value <= 2**63 - 1:
+            raise ValueError(f"{name} must be a positive integer no greater than 2^63 - 1.")
     if type(tax_cents) is not int or not 0 <= tax_cents <= 2**63 - 1:
         raise ValueError("tax_cents must be a nonnegative integer within the MySQL BIGINT range.")
     if shipping_option_id is not None and (
-        type(shipping_option_id) is not int or not 1 <= shipping_option_id <= 2**53 - 1
+        type(shipping_option_id) is not int or not 1 <= shipping_option_id <= 2**63 - 1
     ):
-        raise ValueError("shipping_option_id must be a positive integer no greater than 2^53 - 1.")
+        raise ValueError("shipping_option_id must be a positive integer no greater than 2^63 - 1.")
 
     with get_connection() as connection:
         try:
@@ -185,8 +185,8 @@ def checkout(
     approval, except tok_declined, which simulates a payment failure.
     """
     for name, value in (("user_id", user_id), ("cart_id", cart_id)):
-        if type(value) is not int or not 1 <= value <= 2**53 - 1:
-            raise ValueError(f"{name} must be a positive integer no greater than 2^53 - 1.")
+        if type(value) is not int or not 1 <= value <= 2**63 - 1:
+            raise ValueError(f"{name} must be a positive integer no greater than 2^63 - 1.")
 
     with get_connection() as connection:
         try:
@@ -237,7 +237,7 @@ def checkout(
                 if not isinstance(selected_shipping, dict):
                     raise ValueError("Choose a shipping option before checking out.")
                 shipping_option_id = selected_shipping.get("shipping_option_id")
-                if type(shipping_option_id) is not int or not 1 <= shipping_option_id <= 2**53 - 1:
+                if type(shipping_option_id) is not int or not 1 <= shipping_option_id <= 2**63 - 1:
                     raise ValueError("The confirmed shipping option ID is invalid.")
                 money_fields = ("subtotal_cents", "tax_cents", "shipping_fee_cents", "total_cents")
                 for field in money_fields:
@@ -257,7 +257,7 @@ def checkout(
                     if not isinstance(item, dict):
                         raise ValueError("Each confirmed item must be a dictionary.")
                     for field, minimum, maximum in (
-                        ("variant_id", 1, 2**53 - 1),
+                        ("variant_id", 1, 2**63 - 1),
                         ("quantity", 1, 2**31 - 1),
                         ("unit_price_cents", 0, 2**63 - 1),
                     ):
@@ -344,7 +344,7 @@ def checkout(
                     quote["total_cents"], quote["estimated_ship_at"], quote["estimated_delivery_at"],
                 ))
                 order_id = cursor.lastrowid
-                if not 1 <= order_id <= 2**53 - 1:
+                if not 1 <= order_id <= 2**63 - 1:
                     raise ValueError("The generated order_id exceeds the shared project ID range.")
                 for item in items:
                     cursor.execute("""
@@ -356,13 +356,13 @@ def checkout(
                         order_id, item["variant_id"], item["quantity"], item["name"],
                         item["unit_price_cents"], item["return_window_days"], item["restocking_fee_cents"],
                     ))
-                    if not 1 <= cursor.lastrowid <= 2**53 - 1:
+                    if not 1 <= cursor.lastrowid <= 2**63 - 1:
                         raise ValueError("The generated order_item_id exceeds the shared project ID range.")
                 cursor.execute("""
                     INSERT INTO payments (order_id, method, provider_token, amount_cents, approved_at)
                     VALUES (%s, %s, %s, %s, %s);
                 """, (order_id, payment_method, provider_token, quote["total_cents"], placed_at))
-                if not 1 <= cursor.lastrowid <= 2**53 - 1:
+                if not 1 <= cursor.lastrowid <= 2**63 - 1:
                     raise ValueError("The generated payment_id exceeds the shared project ID range.")
 
                 order = _read_order(cursor, order_id)
@@ -394,8 +394,8 @@ def update_order_status(order_id: int, target_status: str) -> dict:
     current status preserves timestamps and never restores stock twice.
     This operation owns its connection and transaction.
     """
-    if type(order_id) is not int or not 1 <= order_id <= 2**53 - 1:
-        raise ValueError("order_id must be a positive integer no greater than 2^53 - 1.")
+    if type(order_id) is not int or not 1 <= order_id <= 2**63 - 1:
+        raise ValueError("order_id must be a positive integer no greater than 2^63 - 1.")
     if target_status not in ("CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"):
         raise ValueError("target_status must be CONFIRMED, SHIPPED, DELIVERED, or CANCELLED.")
 

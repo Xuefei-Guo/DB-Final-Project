@@ -8,22 +8,25 @@ import pymysql
 from mysql.db import get_connection
 
 
+SQL = """
+    SELECT
+        product_id,
+        variant_id,
+        sku,
+        stock_qty
+    FROM product_variants
+    WHERE stock_qty < 5
+    ORDER BY stock_qty, variant_id;
+"""
+
+
 def q03(connection) -> list[dict]:
     """Return variants with fewer than five units, including zero stock.
 
     The caller owns the connection and transaction; this function manages its cursor.
     """
     with connection.cursor() as cursor:
-        cursor.execute("""
-            SELECT
-                product_id,
-                variant_id,
-                sku,
-                stock_qty
-            FROM product_variants
-            WHERE stock_qty < 5
-            ORDER BY stock_qty, variant_id;
-        """)
+        cursor.execute(SQL)
         return list(cursor.fetchall())
 
 

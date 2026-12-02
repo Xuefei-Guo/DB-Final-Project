@@ -8,6 +8,30 @@ import pymysql
 from mysql.db import get_connection
 
 
+SQL = """
+    -- Count recent carts and those without an order by the current UTC time.
+    WITH cart_counts AS (
+        SELECT
+            COUNT(*) AS cart_count,
+            COUNT(CASE WHEN o.order_id IS NULL THEN 1 END)
+                AS unconverted_cart_count
+        FROM carts AS c
+        LEFT JOIN orders AS o
+            ON o.cart_id = c.cart_id
+            AND o.placed_at <= UTC_TIMESTAMP(6)
+        WHERE c.created_at BETWEEN UTC_TIMESTAMP(6) - INTERVAL 30 DAY
+                               AND UTC_TIMESTAMP(6)
+    )
+    -- Calculate the percentage; return NULL when there are no recent carts.
+    SELECT
+        cart_count,
+        unconverted_cart_count,
+        100.0 * unconverted_cart_count / NULLIF(cart_count, 0)
+            AS unconverted_pct
+    FROM cart_counts;
+"""
+
+
 def q11(connection) -> list[dict]:
     """Count carts created in the past 30 UTC days and their unconverted share.
 
@@ -15,19 +39,7 @@ def q11(connection) -> list[dict]:
     for the percentage. The caller owns the connection and transaction.
     """
     with connection.cursor() as cursor:
-        cursor.execute("""
-            SELECT
-                COUNT(*) AS cart_count,
-                COUNT(*) - COUNT(o.order_id) AS unconverted_cart_count,
-                100.0 * (COUNT(*) - COUNT(o.order_id))
-                    / NULLIF(COUNT(*), 0) AS unconverted_pct
-            FROM carts AS c
-            LEFT JOIN orders AS o
-                ON o.cart_id = c.cart_id
-                AND o.placed_at <= UTC_TIMESTAMP(6)
-            WHERE c.created_at BETWEEN UTC_TIMESTAMP(6) - INTERVAL 30 DAY
-                                   AND UTC_TIMESTAMP(6);
-        """)
+        cursor.execute(SQL)
         result = cursor.fetchone()
     if result["unconverted_pct"] is not None:
         result["unconverted_pct"] = float(result["unconverted_pct"])
