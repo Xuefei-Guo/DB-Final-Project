@@ -9,3 +9,7 @@ REQUIRE p.product_id IS UNIQUE;
 CREATE CONSTRAINT category_name_unique IF NOT EXISTS
 FOR (c:Category)
 REQUIRE c.name IS UNIQUE;
+
+CREATE CONSTRAINT sync_metadata_name_unique IF NOT EXISTS
+FOR (s:SyncMetadata)
+REQUIRE s.name IS UNIQUE;
