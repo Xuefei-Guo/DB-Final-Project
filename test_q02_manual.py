@@ -1,21 +1,10 @@
 
 """Manual integration tests for Q2 Redis caching."""
 
-import importlib.util
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from pathlib import Path
-
-
-path = Path("queries/q02.py").resolve()
-
-spec = importlib.util.spec_from_file_location(
-    "q02_module", path
-)
-
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+from queries import q02 as module
 
 
 TEST_USER_ID = 90000000001
