@@ -10,3 +10,9 @@ __pycache__/
 
 # Local VS Code settings.
 .vscode/
+
+# The committed archive contains these extracted and regenerated data files.
+/data/mysql/
+/data/mongo/
+/data/redis/
+/data/regenerated/

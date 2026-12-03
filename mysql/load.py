@@ -1,4 +1,4 @@
-"""Import B's CSV dataset into the existing MySQL schema."""
+"""Recreate the configured MySQL database and load the generated CSV files."""
 
 import csv
 from datetime import datetime
@@ -8,9 +8,10 @@ import sys
 import pymysql
 
 from mysql.db import get_connection
+from mysql.setup import main as setup_schema
 
 
-# CSV requirements for B's generator:
+# CSV requirements for the shared generator:
 # - Write one comma-separated UTF-8 file per table to data/mysql/<table>.csv.
 #   A UTF-8 BOM is accepted. Use standard CSV quoting for commas and newlines.
 # - Include a header with every schema.sql column, in any order, except the
@@ -24,8 +25,9 @@ from mysql.db import get_connection
 #   the words NULL or None. Nonempty text fields are preserved without trimming.
 # - ENUM values must match schema.sql. Use simulated payment-provider tokens,
 #   never full card numbers, for payments.provider_token.
-# Run schema setup first. Existing rows are not deleted or updated; duplicate
-# keys fail the import. Run from the project root with: python -m mysql.load
+# Loading drops and recreates the configured database before importing.
+# A failure rolls back new rows, but cannot restore the dropped database.
+# Run from the project root with: python -m mysql.load
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "mysql"
 BATCH_SIZE = 1000
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
@@ -40,7 +42,8 @@ TABLES = (
 
 
 def load_data(data_dir: Path = DATA_DIR) -> dict[str, int]:
-    """Insert all CSV files in one transaction and return committed row counts."""
+    """Recreate the database, validate CSV rows, and import the new batch."""
+    setup_schema(reset=True)
     data_dir = Path(data_dir)
     counts = {}
     with get_connection() as connection:
@@ -119,6 +122,6 @@ if __name__ == "__main__":
     try:
         for table, count in load_data().items():
             print(f"{table}: {count} rows imported")
-    except (pymysql.MySQLError, OSError, ValueError, KeyError, csv.Error) as error:
+    except (pymysql.MySQLError, OSError, ValueError, KeyError, csv.Error, StopIteration) as error:
         print(f"Data import failed: {error}", file=sys.stderr)
         sys.exit(1)

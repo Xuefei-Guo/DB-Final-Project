@@ -1,0 +1,23 @@
+{
+  "seed": 42,
+  "generated_at": "2026-12-02T02:46:07.392Z",
+  "sarah_user_id": "1",
+  "counts": {
+    "mysql/users.csv": 10000,
+    "mysql/categories.csv": 4,
+    "mysql/shipping_options.csv": 3,
+    "mysql/products.csv": 5000,
+    "mysql/product_variants.csv": 16250,
+    "mysql/carts.csv": 110000,
+    "mysql/cart_items.csv": 329886,
+    "mysql/orders.csv": 100000,
+    "mysql/order_items.csv": 309846,
+    "mysql/payments.csv": 97534,
+    "mysql/returns.csv": 3678,
+    "mysql/return_refunds.csv": 2567,
+    "mysql/return_exchanges.csv": 1111,
+    "mongo/catalog.jsonl": 5000,
+    "mongo/events.jsonl": 500000,
+    "redis/sessions.jsonl": 5931
+  }
+}

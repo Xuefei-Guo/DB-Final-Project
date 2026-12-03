@@ -1,0 +1,5 @@
+PyMySQL[rsa]==1.2.4
+python-dotenv==1.2.4
+pymongo
+redis
+neo4j

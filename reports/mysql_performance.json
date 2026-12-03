@@ -1,0 +1,1080 @@
+{
+  "Q3": {
+    "runs_seconds": [
+      0.009045625105500221,
+      0.008651375072076917,
+      0.0074712501373142
+    ],
+    "median_seconds": 0.008651375072076917,
+    "execution_plan": {
+      "query": "/* select#1 */ select `shop`.`product_variants`.`product_id` AS `product_id`,`shop`.`product_variants`.`variant_id` AS `variant_id`,`shop`.`product_variants`.`sku` AS `sku`,`shop`.`product_variants`.`stock_qty` AS `stock_qty` from `shop`.`product_variants` where (`shop`.`product_variants`.`stock_qty` < 5) order by `shop`.`product_variants`.`stock_qty`,`shop`.`product_variants`.`variant_id`",
+      "query_plan": {
+        "ranges": [
+          "(stock_qty < 5)"
+        ],
+        "covering": false,
+        "operation": "Index range scan on product_variants using idx_product_variants_stock_qty over (stock_qty < 5), with index condition: (product_variants.stock_qty < 5)",
+        "index_name": "idx_product_variants_stock_qty",
+        "table_name": "product_variants",
+        "access_type": "index",
+        "key_columns": [
+          "stock_qty"
+        ],
+        "schema_name": "shop",
+        "used_columns": [
+          "variant_id",
+          "product_id",
+          "sku",
+          "stock_qty"
+        ],
+        "estimated_rows": 3209.0,
+        "index_access_type": "index_range_scan",
+        "estimated_total_cost": 1444.3100000000004,
+        "pushed_index_condition": "(product_variants.stock_qty < 5)"
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  },
+  "Q7": {
+    "runs_seconds": [
+      0.05156699987128377,
+      0.03717574989423156,
+      0.032393041998147964
+    ],
+    "median_seconds": 0.03717574989423156,
+    "execution_plan": {
+      "query": "/* select#1 */ select `c`.`cart_id` AS `cart_id`,`c`.`last_device` AS `last_device`,`c`.`item_count` AS `item_count`,coalesce(sum((`ci`.`quantity` * cast(`pv`.`unit_price_cents` as decimal(65,0)))),0) AS `subtotal_cents` from `shop`.`carts` `c` left join `shop`.`cart_items` `ci` on((`ci`.`cart_id` = `c`.`cart_id`)) left join `shop`.`product_variants` `pv` on((`pv`.`variant_id` = `ci`.`variant_id`)) where (`c`.`status` = 'ACTIVE') group by `c`.`cart_id`,`c`.`last_device`,`c`.`item_count` order by `c`.`cart_id`",
+      "query_plan": {
+        "inputs": [
+          {
+            "inputs": [
+              {
+                "inputs": [
+                  {
+                    "inputs": [
+                      {
+                        "inputs": [
+                          {
+                            "alias": "c",
+                            "covering": false,
+                            "operation": "Index lookup on c using idx_carts_status_cart (status = 'ACTIVE'), with index condition: (c.`status` = 'ACTIVE')",
+                            "index_name": "idx_carts_status_cart",
+                            "table_name": "carts",
+                            "access_type": "index",
+                            "key_columns": [
+                              "status"
+                            ],
+                            "schema_name": "shop",
+                            "used_columns": [
+                              "cart_id",
+                              "status",
+                              "last_device",
+                              "item_count"
+                            ],
+                            "estimated_rows": 5930.0,
+                            "lookup_condition": "status = 'ACTIVE'",
+                            "index_access_type": "index_lookup",
+                            "lookup_references": [
+                              "const"
+                            ],
+                            "estimated_total_cost": 1001.75,
+                            "pushed_index_condition": "(c.`status` = 'ACTIVE')"
+                          },
+                          {
+                            "alias": "ci",
+                            "covering": false,
+                            "operation": "Index lookup on ci using PRIMARY (cart_id = c.cart_id)",
+                            "index_name": "PRIMARY",
+                            "table_name": "cart_items",
+                            "access_type": "index",
+                            "key_columns": [
+                              "cart_id"
+                            ],
+                            "schema_name": "shop",
+                            "used_columns": [
+                              "cart_id",
+                              "variant_id",
+                              "quantity"
+                            ],
+                            "estimated_rows": 2.764806032180786,
+                            "lookup_condition": "cart_id = c.cart_id",
+                            "index_access_type": "index_lookup",
+                            "lookup_references": [
+                              "shop.c.cart_id"
+                            ],
+                            "estimated_total_cost": 1.5162278538212226
+                          }
+                        ],
+                        "join_type": "left join",
+                        "operation": "Nested loop left join",
+                        "access_type": "join",
+                        "estimated_rows": 16395.29977083206,
+                        "join_algorithm": "nested_loop",
+                        "estimated_total_cost": 11632.23466963984
+                      },
+                      {
+                        "alias": "pv",
+                        "covering": false,
+                        "operation": "Single-row index lookup on pv using PRIMARY (variant_id = ci.variant_id)",
+                        "index_name": "PRIMARY",
+                        "table_name": "product_variants",
+                        "access_type": "index",
+                        "key_columns": [
+                          "variant_id"
+                        ],
+                        "schema_name": "shop",
+                        "used_columns": [
+                          "variant_id",
+                          "unit_price_cents"
+                        ],
+                        "estimated_rows": 1.0,
+                        "lookup_condition": "variant_id = ci.variant_id",
+                        "index_access_type": "index_lookup",
+                        "lookup_references": [
+                          "shop.ci.variant_id"
+                        ],
+                        "estimated_total_cost": 0.25000609930903356
+                      }
+                    ],
+                    "join_type": "left join",
+                    "operation": "Nested loop left join",
+                    "access_type": "join",
+                    "estimated_rows": 16395.29977083206,
+                    "join_algorithm": "nested_loop",
+                    "estimated_total_cost": 17370.58958943106
+                  }
+                ],
+                "operation": "Aggregate using temporary table",
+                "access_type": "temp_table_aggregate"
+              }
+            ],
+            "operation": "Table scan on <temporary>",
+            "table_name": "<temporary>",
+            "access_type": "table"
+          }
+        ],
+        "operation": "Sort: c.cart_id, c.last_device, c.item_count",
+        "access_type": "sort",
+        "sort_fields": [
+          "c.cart_id",
+          "c.last_device",
+          "c.item_count"
+        ]
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  },
+  "Q8": {
+    "runs_seconds": [
+      0.3978956670034677,
+      0.31410304200835526,
+      0.0022205000277608633
+    ],
+    "median_seconds": 0.31410304200835526,
+    "execution_plan": {
+      "query": "/* select#1 */ select `o`.`order_id` AS `order_id`,`oi`.`order_item_id` AS `order_item_id`,`oi`.`product_name_snapshot` AS `product_name_snapshot`,`pv`.`sku` AS `sku`,`oi`.`quantity` AS `quantity`,`oi`.`unit_price_cents` AS `unit_price_cents`,`p`.`method` AS `payment_method`,`o`.`shipping_name_snapshot` AS `shipping_name_snapshot`,`o`.`status` AS `order_status` from `shop`.`orders` `o` join `shop`.`carts` `c` join `shop`.`users` `u` join `shop`.`order_items` `oi` join `shop`.`product_variants` `pv` left join `shop`.`payments` `p` on((`p`.`order_id` = `o`.`order_id`)) where ((`o`.`cart_id` = `c`.`cart_id`) and (`c`.`user_id` = `u`.`user_id`) and (`oi`.`order_id` = `o`.`order_id`) and (`pv`.`variant_id` = `oi`.`variant_id`) and (`u`.`name` = 'Sarah')) order by `o`.`placed_at` desc,`o`.`order_id` desc,`oi`.`order_item_id`",
+      "query_plan": {
+        "inputs": [
+          {
+            "inputs": [
+              {
+                "inputs": [
+                  {
+                    "inputs": [
+                      {
+                        "inputs": [
+                          {
+                            "inputs": [
+                              {
+                                "inputs": [
+                                  {
+                                    "inputs": [
+                                      {
+                                        "alias": "u",
+                                        "operation": "Table scan on u",
+                                        "table_name": "users",
+                                        "access_type": "table",
+                                        "schema_name": "shop",
+                                        "used_columns": [
+                                          "user_id",
+                                          "name"
+                                        ],
+                                        "estimated_rows": 9580.0,
+                                        "estimated_total_cost": 982.25
+                                      }
+                                    ],
+                                    "condition": "(u.`name` = 'Sarah')",
+                                    "operation": "Filter: (u.`name` = 'Sarah')",
+                                    "access_type": "filter",
+                                    "estimated_rows": 958.0000142753124,
+                                    "filter_columns": [
+                                      "u.`name`"
+                                    ],
+                                    "estimated_total_cost": 982.25
+                                  },
+                                  {
+                                    "alias": "c",
+                                    "covering": true,
+                                    "operation": "Covering index lookup on c using idx_carts_user_status (user_id = u.user_id)",
+                                    "index_name": "idx_carts_user_status",
+                                    "table_name": "carts",
+                                    "access_type": "index",
+                                    "key_columns": [
+                                      "user_id"
+                                    ],
+                                    "schema_name": "shop",
+                                    "used_columns": [
+                                      "cart_id",
+                                      "user_id"
+                                    ],
+                                    "estimated_rows": 11.4365873336792,
+                                    "lookup_condition": "user_id = u.user_id",
+                                    "index_access_type": "index_lookup",
+                                    "lookup_references": [
+                                      "shop.u.user_id"
+                                    ],
+                                    "estimated_total_cost": 0.8434491250765684
+                                  }
+                                ],
+                                "join_type": "inner join",
+                                "operation": "Nested loop inner join",
+                                "access_type": "join",
+                                "estimated_rows": 10956.25082892553,
+                                "join_algorithm": "nested_loop",
+                                "estimated_total_cost": 2884.7556980230374
+                              },
+                              {
+                                "alias": "o",
+                                "covering": false,
+                                "operation": "Single-row index lookup on o using uq_orders_cart (cart_id = c.cart_id)",
+                                "index_name": "uq_orders_cart",
+                                "table_name": "orders",
+                                "access_type": "index",
+                                "key_columns": [
+                                  "cart_id"
+                                ],
+                                "schema_name": "shop",
+                                "used_columns": [
+                                  "order_id",
+                                  "cart_id",
+                                  "shipping_name_snapshot",
+                                  "status",
+                                  "placed_at"
+                                ],
+                                "estimated_rows": 1.0,
+                                "lookup_condition": "cart_id = c.cart_id",
+                                "index_access_type": "index_lookup",
+                                "lookup_references": [
+                                  "shop.c.cart_id"
+                                ],
+                                "estimated_total_cost": 0.2500091272098057
+                              }
+                            ],
+                            "join_type": "inner join",
+                            "operation": "Nested loop inner join",
+                            "access_type": "join",
+                            "estimated_rows": 10956.25082892553,
+                            "join_algorithm": "nested_loop",
+                            "estimated_total_cost": 6719.443488146973
+                          },
+                          {
+                            "alias": "p",
+                            "covering": false,
+                            "operation": "Single-row index lookup on p using uq_payments_order (order_id = o.order_id)",
+                            "index_name": "uq_payments_order",
+                            "table_name": "payments",
+                            "access_type": "index",
+                            "key_columns": [
+                              "order_id"
+                            ],
+                            "schema_name": "shop",
+                            "used_columns": [
+                              "payment_id",
+                              "order_id",
+                              "method"
+                            ],
+                            "estimated_rows": 1.0,
+                            "lookup_condition": "order_id = o.order_id",
+                            "index_access_type": "index_lookup",
+                            "lookup_references": [
+                              "shop.o.order_id"
+                            ],
+                            "estimated_total_cost": 0.2500091272098057
+                          }
+                        ],
+                        "join_type": "left join",
+                        "operation": "Nested loop left join",
+                        "access_type": "join",
+                        "estimated_rows": 10956.25082892553,
+                        "join_algorithm": "nested_loop",
+                        "estimated_total_cost": 10554.131278270908
+                      },
+                      {
+                        "alias": "oi",
+                        "covering": false,
+                        "operation": "Index lookup on oi using uq_order_items_order_variant (order_id = o.order_id)",
+                        "index_name": "uq_order_items_order_variant",
+                        "table_name": "order_items",
+                        "access_type": "index",
+                        "key_columns": [
+                          "order_id"
+                        ],
+                        "schema_name": "shop",
+                        "used_columns": [
+                          "order_item_id",
+                          "order_id",
+                          "variant_id",
+                          "quantity",
+                          "product_name_snapshot",
+                          "unit_price_cents"
+                        ],
+                        "estimated_rows": 3.431123733520508,
+                        "lookup_condition": "order_id = o.order_id",
+                        "index_access_type": "index_lookup",
+                        "lookup_references": [
+                          "shop.o.order_id"
+                        ],
+                        "estimated_total_cost": 0.8578122499663122
+                      }
+                    ],
+                    "join_type": "inner join",
+                    "operation": "Nested loop inner join",
+                    "access_type": "join",
+                    "estimated_rows": 37592.252249530124,
+                    "join_algorithm": "nested_loop",
+                    "estimated_total_cost": 23711.419565606455
+                  },
+                  {
+                    "alias": "pv",
+                    "covering": false,
+                    "operation": "Single-row index lookup on pv using PRIMARY (variant_id = oi.variant_id)",
+                    "index_name": "PRIMARY",
+                    "table_name": "product_variants",
+                    "access_type": "index",
+                    "key_columns": [
+                      "variant_id"
+                    ],
+                    "schema_name": "shop",
+                    "used_columns": [
+                      "variant_id",
+                      "sku"
+                    ],
+                    "estimated_rows": 1.0,
+                    "lookup_condition": "variant_id = oi.variant_id",
+                    "index_access_type": "index_lookup",
+                    "lookup_references": [
+                      "shop.oi.variant_id"
+                    ],
+                    "estimated_total_cost": 0.25000266012260547
+                  }
+                ],
+                "join_type": "inner join",
+                "operation": "Nested loop inner join",
+                "access_type": "join",
+                "estimated_rows": 37592.252249530124,
+                "join_algorithm": "nested_loop",
+                "estimated_total_cost": 36868.707852941996
+              }
+            ],
+            "operation": "Stream results",
+            "access_type": "stream",
+            "estimated_rows": 37592.252249530124,
+            "estimated_total_cost": 36868.707852941996
+          }
+        ],
+        "operation": "Sort: o.placed_at DESC, o.order_id DESC, oi.order_item_id",
+        "access_type": "sort",
+        "sort_fields": [
+          "o.placed_at DESC",
+          "o.order_id DESC",
+          "oi.order_item_id"
+        ]
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  },
+  "Q9": {
+    "runs_seconds": [
+      0.014443374937400222,
+      0.012767999898642302,
+      0.012538166018202901
+    ],
+    "median_seconds": 0.012767999898642302,
+    "execution_plan": {
+      "query": "/* select#1 */ select `r`.`return_id` AS `return_id`,`oi`.`order_item_id` AS `order_item_id`,`oi`.`product_name_snapshot` AS `product_name_snapshot`,`pv`.`sku` AS `sku`,`r`.`quantity` AS `quantity`,`r`.`resolution` AS `resolution`,`r`.`status` AS `status`,`rf`.`refund_amount_cents` AS `refund_amount_cents`,coalesce(`rf`.`restocking_fee_cents`,0) AS `restocking_fee_cents` from `shop`.`returns` `r` join `shop`.`order_items` `oi` join `shop`.`orders` `o` join `shop`.`carts` `c` join `shop`.`users` `u` join `shop`.`product_variants` `pv` left join `shop`.`return_refunds` `rf` on((`rf`.`return_id` = `r`.`return_id`)) where ((`oi`.`order_item_id` = `r`.`order_item_id`) and (`o`.`order_id` = `oi`.`order_id`) and (`c`.`cart_id` = `o`.`cart_id`) and (`u`.`user_id` = `c`.`user_id`) and (`pv`.`variant_id` = `oi`.`variant_id`) and (`u`.`name` = 'Sarah')) order by `r`.`requested_at` desc,`r`.`return_id` desc",
+      "query_plan": {
+        "inputs": [
+          {
+            "inputs": [
+              {
+                "inputs": [
+                  {
+                    "inputs": [
+                      {
+                        "inputs": [
+                          {
+                            "inputs": [
+                              {
+                                "inputs": [
+                                  {
+                                    "alias": "r",
+                                    "operation": "Table scan on r",
+                                    "table_name": "returns",
+                                    "access_type": "table",
+                                    "schema_name": "shop",
+                                    "used_columns": [
+                                      "return_id",
+                                      "order_item_id",
+                                      "quantity",
+                                      "resolution",
+                                      "status",
+                                      "requested_at"
+                                    ],
+                                    "estimated_rows": 3678.0,
+                                    "estimated_total_cost": 368.05
+                                  }
+                                ],
+                                "operation": "Sort: r.requested_at DESC, r.return_id DESC",
+                                "access_type": "sort",
+                                "sort_fields": [
+                                  "r.requested_at DESC",
+                                  "r.return_id DESC"
+                                ],
+                                "estimated_rows": 3678.0,
+                                "estimated_total_cost": 368.05
+                              },
+                              {
+                                "alias": "rf",
+                                "covering": false,
+                                "operation": "Single-row index lookup on rf using PRIMARY (return_id = r.return_id)",
+                                "index_name": "PRIMARY",
+                                "table_name": "return_refunds",
+                                "access_type": "index",
+                                "key_columns": [
+                                  "return_id"
+                                ],
+                                "schema_name": "shop",
+                                "used_columns": [
+                                  "return_id",
+                                  "refund_amount_cents",
+                                  "restocking_fee_cents"
+                                ],
+                                "estimated_rows": 1.0,
+                                "lookup_condition": "return_id = r.return_id",
+                                "index_access_type": "index_lookup",
+                                "lookup_references": [
+                                  "shop.r.return_id"
+                                ],
+                                "estimated_total_cost": 0.2500271886895052
+                              }
+                            ],
+                            "join_type": "left join",
+                            "operation": "Nested loop left join",
+                            "access_type": "join",
+                            "estimated_rows": 3678.0,
+                            "join_algorithm": "nested_loop",
+                            "estimated_total_cost": 1655.35
+                          },
+                          {
+                            "alias": "oi",
+                            "covering": false,
+                            "operation": "Single-row index lookup on oi using PRIMARY (order_item_id = r.order_item_id)",
+                            "index_name": "PRIMARY",
+                            "table_name": "order_items",
+                            "access_type": "index",
+                            "key_columns": [
+                              "order_item_id"
+                            ],
+                            "schema_name": "shop",
+                            "used_columns": [
+                              "order_item_id",
+                              "order_id",
+                              "variant_id",
+                              "product_name_snapshot"
+                            ],
+                            "estimated_rows": 1.0,
+                            "lookup_condition": "order_item_id = r.order_item_id",
+                            "index_access_type": "index_lookup",
+                            "lookup_references": [
+                              "shop.r.order_item_id"
+                            ],
+                            "estimated_total_cost": 0.2500271886895052
+                          }
+                        ],
+                        "join_type": "inner join",
+                        "operation": "Nested loop inner join",
+                        "access_type": "join",
+                        "estimated_rows": 3678.0,
+                        "join_algorithm": "nested_loop",
+                        "estimated_total_cost": 2942.65
+                      },
+                      {
+                        "alias": "pv",
+                        "covering": false,
+                        "operation": "Single-row index lookup on pv using PRIMARY (variant_id = oi.variant_id)",
+                        "index_name": "PRIMARY",
+                        "table_name": "product_variants",
+                        "access_type": "index",
+                        "key_columns": [
+                          "variant_id"
+                        ],
+                        "schema_name": "shop",
+                        "used_columns": [
+                          "variant_id",
+                          "sku"
+                        ],
+                        "estimated_rows": 1.0,
+                        "lookup_condition": "variant_id = oi.variant_id",
+                        "index_access_type": "index_lookup",
+                        "lookup_references": [
+                          "shop.oi.variant_id"
+                        ],
+                        "estimated_total_cost": 0.2500271886895052
+                      }
+                    ],
+                    "join_type": "inner join",
+                    "operation": "Nested loop inner join",
+                    "access_type": "join",
+                    "estimated_rows": 3678.0,
+                    "join_algorithm": "nested_loop",
+                    "estimated_total_cost": 4229.95
+                  },
+                  {
+                    "alias": "o",
+                    "covering": false,
+                    "operation": "Single-row index lookup on o using PRIMARY (order_id = oi.order_id)",
+                    "index_name": "PRIMARY",
+                    "table_name": "orders",
+                    "access_type": "index",
+                    "key_columns": [
+                      "order_id"
+                    ],
+                    "schema_name": "shop",
+                    "used_columns": [
+                      "order_id",
+                      "cart_id"
+                    ],
+                    "estimated_rows": 1.0,
+                    "lookup_condition": "order_id = oi.order_id",
+                    "index_access_type": "index_lookup",
+                    "lookup_references": [
+                      "shop.oi.order_id"
+                    ],
+                    "estimated_total_cost": 0.2500271886895052
+                  }
+                ],
+                "join_type": "inner join",
+                "operation": "Nested loop inner join",
+                "access_type": "join",
+                "estimated_rows": 3678.0,
+                "join_algorithm": "nested_loop",
+                "estimated_total_cost": 5517.25
+              },
+              {
+                "alias": "c",
+                "covering": false,
+                "operation": "Single-row index lookup on c using PRIMARY (cart_id = o.cart_id)",
+                "index_name": "PRIMARY",
+                "table_name": "carts",
+                "access_type": "index",
+                "key_columns": [
+                  "cart_id"
+                ],
+                "schema_name": "shop",
+                "used_columns": [
+                  "cart_id",
+                  "user_id"
+                ],
+                "estimated_rows": 1.0,
+                "lookup_condition": "cart_id = o.cart_id",
+                "index_access_type": "index_lookup",
+                "lookup_references": [
+                  "shop.o.cart_id"
+                ],
+                "estimated_total_cost": 0.2500271886895052
+              }
+            ],
+            "join_type": "inner join",
+            "operation": "Nested loop inner join",
+            "access_type": "join",
+            "estimated_rows": 3678.0,
+            "join_algorithm": "nested_loop",
+            "estimated_total_cost": 6804.55
+          },
+          {
+            "inputs": [
+              {
+                "alias": "u",
+                "covering": false,
+                "operation": "Single-row index lookup on u using PRIMARY (user_id = c.user_id)",
+                "index_name": "PRIMARY",
+                "table_name": "users",
+                "access_type": "index",
+                "key_columns": [
+                  "user_id"
+                ],
+                "schema_name": "shop",
+                "used_columns": [
+                  "user_id",
+                  "name"
+                ],
+                "estimated_rows": 1.0,
+                "lookup_condition": "user_id = c.user_id",
+                "index_access_type": "index_lookup",
+                "lookup_references": [
+                  "shop.c.user_id"
+                ],
+                "estimated_total_cost": 0.25000271886899106
+              }
+            ],
+            "condition": "(u.`name` = 'Sarah')",
+            "operation": "Filter: (u.`name` = 'Sarah')",
+            "access_type": "filter",
+            "estimated_rows": 0.10000000149011612,
+            "filter_columns": [
+              "u.`name`"
+            ],
+            "estimated_total_cost": 0.25000271886899106
+          }
+        ],
+        "join_type": "inner join",
+        "operation": "Nested loop inner join",
+        "access_type": "join",
+        "estimated_rows": 367.8000054806471,
+        "join_algorithm": "nested_loop",
+        "estimated_total_cost": 8091.85
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  },
+  "Q10": {
+    "runs_seconds": [
+      0.0011831249576061964,
+      0.0010459590703248978,
+      0.0010044579394161701
+    ],
+    "median_seconds": 0.0010459590703248978,
+    "execution_plan": {
+      "query": "with `purchases` as (/* select#3 */ select `p`.`approved_at` AS `approved_at`,lag(`shop`.`p`.`approved_at`) OVER (ORDER BY `p`.`approved_at`,`p`.`order_id` )  AS `previous_purchase_at` from `shop`.`payments` `p` join `shop`.`orders` `o` join `shop`.`carts` `c` join `shop`.`users` `u` where ((`p`.`order_id` = `o`.`order_id`) and (`o`.`cart_id` = `c`.`cart_id`) and (`c`.`user_id` = `u`.`user_id`) and (`u`.`name` = 'Sarah') and (`o`.`status` <> 'CANCELLED'))) /* select#1 */ select (avg((timestampdiff(MICROSECOND,`purchases`.`previous_purchase_at`,`purchases`.`approved_at`) / 1000000.0)) / 86400.0) AS `average_days_between_purchases` from `purchases` where (`purchases`.`previous_purchase_at` is not null)",
+      "query_plan": {
+        "inputs": [
+          {
+            "inputs": [
+              {
+                "inputs": [
+                  {
+                    "cte": true,
+                    "inputs": [
+                      {
+                        "inputs": [
+                          {
+                            "inputs": [
+                              {
+                                "inputs": [
+                                  {
+                                    "inputs": [
+                                      {
+                                        "inputs": [
+                                          {
+                                            "inputs": [
+                                              {
+                                                "inputs": [
+                                                  {
+                                                    "alias": "u",
+                                                    "operation": "Table scan on u",
+                                                    "table_name": "users",
+                                                    "access_type": "table",
+                                                    "schema_name": "shop",
+                                                    "used_columns": [
+                                                      "user_id",
+                                                      "name"
+                                                    ],
+                                                    "estimated_rows": 9580.0,
+                                                    "estimated_total_cost": 982.25
+                                                  }
+                                                ],
+                                                "condition": "(u.`name` = 'Sarah')",
+                                                "operation": "Filter: (u.`name` = 'Sarah')",
+                                                "access_type": "filter",
+                                                "estimated_rows": 958.0000142753124,
+                                                "filter_columns": [
+                                                  "u.`name`"
+                                                ],
+                                                "estimated_total_cost": 982.25
+                                              },
+                                              {
+                                                "alias": "c",
+                                                "covering": true,
+                                                "operation": "Covering index lookup on c using idx_carts_user_status (user_id = u.user_id)",
+                                                "index_name": "idx_carts_user_status",
+                                                "table_name": "carts",
+                                                "access_type": "index",
+                                                "key_columns": [
+                                                  "user_id"
+                                                ],
+                                                "schema_name": "shop",
+                                                "used_columns": [
+                                                  "cart_id",
+                                                  "user_id"
+                                                ],
+                                                "estimated_rows": 11.4365873336792,
+                                                "lookup_condition": "user_id = u.user_id",
+                                                "index_access_type": "index_lookup",
+                                                "lookup_references": [
+                                                  "shop.u.user_id"
+                                                ],
+                                                "estimated_total_cost": 0.8434491250765684
+                                              }
+                                            ],
+                                            "join_type": "inner join",
+                                            "operation": "Nested loop inner join",
+                                            "access_type": "join",
+                                            "estimated_rows": 10956.25082892553,
+                                            "join_algorithm": "nested_loop",
+                                            "estimated_total_cost": 2884.7556980230374
+                                          },
+                                          {
+                                            "inputs": [
+                                              {
+                                                "alias": "o",
+                                                "covering": false,
+                                                "operation": "Single-row index lookup on o using uq_orders_cart (cart_id = c.cart_id)",
+                                                "index_name": "uq_orders_cart",
+                                                "table_name": "orders",
+                                                "access_type": "index",
+                                                "key_columns": [
+                                                  "cart_id"
+                                                ],
+                                                "schema_name": "shop",
+                                                "used_columns": [
+                                                  "order_id",
+                                                  "cart_id",
+                                                  "status"
+                                                ],
+                                                "estimated_rows": 1.0,
+                                                "lookup_condition": "cart_id = c.cart_id",
+                                                "index_access_type": "index_lookup",
+                                                "lookup_references": [
+                                                  "shop.c.cart_id"
+                                                ],
+                                                "estimated_total_cost": 0.25000684540735424
+                                              }
+                                            ],
+                                            "condition": "(o.`status` <> 'CANCELLED')",
+                                            "operation": "Filter: (o.`status` <> 'CANCELLED')",
+                                            "access_type": "filter",
+                                            "estimated_rows": 0.75,
+                                            "filter_columns": [
+                                              "o.`status`"
+                                            ],
+                                            "estimated_total_cost": 0.25000684540735424
+                                          }
+                                        ],
+                                        "join_type": "inner join",
+                                        "operation": "Nested loop inner join",
+                                        "access_type": "join",
+                                        "estimated_rows": 8217.188121694147,
+                                        "join_algorithm": "nested_loop",
+                                        "estimated_total_cost": 6719.443488146973
+                                      },
+                                      {
+                                        "alias": "p",
+                                        "covering": false,
+                                        "operation": "Single-row index lookup on p using uq_payments_order (order_id = o.order_id)",
+                                        "index_name": "uq_payments_order",
+                                        "table_name": "payments",
+                                        "access_type": "index",
+                                        "key_columns": [
+                                          "order_id"
+                                        ],
+                                        "schema_name": "shop",
+                                        "used_columns": [
+                                          "payment_id",
+                                          "order_id",
+                                          "approved_at"
+                                        ],
+                                        "estimated_rows": 1.0,
+                                        "lookup_condition": "order_id = o.order_id",
+                                        "index_access_type": "index_lookup",
+                                        "lookup_references": [
+                                          "shop.o.order_id"
+                                        ],
+                                        "estimated_total_cost": 0.2500121696130743
+                                      }
+                                    ],
+                                    "join_type": "inner join",
+                                    "operation": "Nested loop inner join",
+                                    "access_type": "join",
+                                    "estimated_rows": 8217.188121694147,
+                                    "join_algorithm": "nested_loop",
+                                    "estimated_total_cost": 9595.459330739925
+                                  }
+                                ],
+                                "operation": "Stream results",
+                                "access_type": "stream",
+                                "estimated_rows": 8217.188121694147,
+                                "estimated_total_cost": 9595.459330739925
+                              }
+                            ],
+                            "operation": "Sort: p.approved_at, p.order_id",
+                            "access_type": "sort",
+                            "sort_fields": [
+                              "p.approved_at",
+                              "p.order_id"
+                            ]
+                          }
+                        ],
+                        "buffering": true,
+                        "functions": [
+                          "lag(p.approved_at) OVER (ORDER BY p.approved_at,p.order_id ) "
+                        ],
+                        "operation": "Window aggregate with buffering: lag(p.approved_at) OVER (ORDER BY p.approved_at,p.order_id ) ",
+                        "access_type": "window"
+                      }
+                    ],
+                    "operation": "Materialize CTE purchases",
+                    "access_type": "materialize",
+                    "estimated_rows": 0.0,
+                    "estimated_total_cost": 0.0,
+                    "estimated_first_row_cost": 0.0
+                  }
+                ],
+                "operation": "Table scan on purchases",
+                "table_name": "purchases",
+                "access_type": "table",
+                "used_columns": [
+                  "approved_at",
+                  "previous_purchase_at"
+                ],
+                "estimated_rows": 0.0,
+                "estimated_total_cost": 2.5,
+                "estimated_first_row_cost": 2.5
+              }
+            ],
+            "condition": "(purchases.previous_purchase_at is not null)",
+            "operation": "Filter: (purchases.previous_purchase_at is not null)",
+            "access_type": "filter",
+            "estimated_rows": 7395.299804091454,
+            "filter_columns": [
+              "purchases.previous_purchase_at"
+            ],
+            "estimated_total_cost": 926.9125000000001
+          }
+        ],
+        "functions": [
+          "avg((timestampdiff(MICROSECOND,purchases.previous_purchase_at,purchases.approved_at) / 1000000.0))"
+        ],
+        "operation": "Aggregate: avg((timestampdiff(MICROSECOND,purchases.previous_purchase_at,purchases.approved_at) / 1000000.0))",
+        "access_type": "aggregate",
+        "estimated_rows": 1.0,
+        "estimated_total_cost": 2630.8986299749895
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  },
+  "Q11": {
+    "runs_seconds": [
+      0.012079125037416816,
+      0.011227125069126487,
+      0.01084095798432827
+    ],
+    "median_seconds": 0.011227125069126487,
+    "execution_plan": {
+      "query": "with `cart_counts` as (/* select#2 */ select count(0) AS `cart_count`,count((case when (`o`.`order_id` is null) then 1 end)) AS `unconverted_cart_count` from `shop`.`carts` `c` left join `shop`.`orders` `o` on(((`o`.`cart_id` = `c`.`cart_id`) and (`o`.`placed_at` <= <cache>(utc_timestamp(6))))) where (`c`.`created_at` between <cache>((utc_timestamp(6) - interval 30 day)) and <cache>(utc_timestamp(6)))) /* select#1 */ select '13683' AS `cart_count`,'4982' AS `unconverted_cart_count`,((100.0 * '4982') / nullif('13683',0)) AS `unconverted_pct` from dual",
+      "query_plan": {
+        "operation": "Rows fetched before execution",
+        "access_type": "rows_fetched_before_execution",
+        "estimated_rows": 1.0,
+        "estimated_total_cost": 0.0,
+        "estimated_first_row_cost": 0.0
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  },
+  "Q13": {
+    "runs_seconds": [
+      0.24114758288487792,
+      0.2429643329232931,
+      0.23778824997134507
+    ],
+    "median_seconds": 0.24114758288487792,
+    "execution_plan": {
+      "query": "with `user_summary` as (/* select#2 */ select `u`.`user_id` AS `user_id`,count(`o`.`order_id`) AS `order_count`,max(`p`.`approved_at`) AS `last_purchase_at` from `shop`.`users` `u` left join `shop`.`carts` `c` on((`c`.`user_id` = `u`.`user_id`)) left join `shop`.`orders` `o` on((`o`.`cart_id` = `c`.`cart_id`)) left join `shop`.`payments` `p` on(((`p`.`order_id` = `o`.`order_id`) and (`o`.`status` <> 'CANCELLED'))) where true group by `u`.`user_id`) /* select#1 */ select `user_summary`.`user_id` AS `user_id`,`user_summary`.`order_count` AS `order_count`,timestampdiff(DAY,`user_summary`.`last_purchase_at`,utc_timestamp(6)) AS `days_since_last_purchase` from `user_summary` order by `user_summary`.`user_id`",
+      "query_plan": {
+        "inputs": [
+          {
+            "inputs": [
+              {
+                "cte": true,
+                "inputs": [
+                  {
+                    "inputs": [
+                      {
+                        "inputs": [
+                          {
+                            "inputs": [
+                              {
+                                "inputs": [
+                                  {
+                                    "alias": "u",
+                                    "covering": true,
+                                    "operation": "Covering index scan on u using PRIMARY",
+                                    "index_name": "PRIMARY",
+                                    "table_name": "users",
+                                    "access_type": "index",
+                                    "schema_name": "shop",
+                                    "used_columns": [
+                                      "user_id"
+                                    ],
+                                    "estimated_rows": 9580.0,
+                                    "index_access_type": "index_scan",
+                                    "estimated_total_cost": 982.25
+                                  },
+                                  {
+                                    "alias": "c",
+                                    "covering": true,
+                                    "operation": "Covering index lookup on c using idx_carts_user_status (user_id = u.user_id)",
+                                    "index_name": "idx_carts_user_status",
+                                    "table_name": "carts",
+                                    "access_type": "index",
+                                    "key_columns": [
+                                      "user_id"
+                                    ],
+                                    "schema_name": "shop",
+                                    "used_columns": [
+                                      "cart_id",
+                                      "user_id"
+                                    ],
+                                    "estimated_rows": 11.4365873336792,
+                                    "lookup_condition": "user_id = u.user_id",
+                                    "index_access_type": "index_lookup",
+                                    "lookup_references": [
+                                      "shop.u.user_id"
+                                    ],
+                                    "estimated_total_cost": 0.2555325475302205
+                                  }
+                                ],
+                                "join_type": "left join",
+                                "operation": "Nested loop left join",
+                                "access_type": "join",
+                                "estimated_rows": 109562.50665664673,
+                                "join_algorithm": "nested_loop",
+                                "estimated_total_cost": 14385.358812270817
+                              },
+                              {
+                                "alias": "o",
+                                "covering": false,
+                                "operation": "Single-row index lookup on o using uq_orders_cart (cart_id = c.cart_id)",
+                                "index_name": "uq_orders_cart",
+                                "table_name": "orders",
+                                "access_type": "index",
+                                "key_columns": [
+                                  "cart_id"
+                                ],
+                                "schema_name": "shop",
+                                "used_columns": [
+                                  "order_id",
+                                  "cart_id",
+                                  "status"
+                                ],
+                                "estimated_rows": 1.0,
+                                "lookup_condition": "cart_id = c.cart_id",
+                                "index_access_type": "index_lookup",
+                                "lookup_references": [
+                                  "shop.c.cart_id"
+                                ],
+                                "estimated_total_cost": 0.2500009127209942
+                              }
+                            ],
+                            "join_type": "left join",
+                            "operation": "Nested loop left join",
+                            "access_type": "join",
+                            "estimated_rows": 109562.50665664673,
+                            "join_algorithm": "nested_loop",
+                            "estimated_total_cost": 52732.23614209717
+                          },
+                          {
+                            "alias": "p",
+                            "covering": false,
+                            "operation": "Single-row index lookup on p using uq_payments_order (order_id = o.order_id), with index condition: <if>(is_not_null_compl(p), (o.`status` <> 'CANCELLED'), true)",
+                            "index_name": "uq_payments_order",
+                            "table_name": "payments",
+                            "access_type": "index",
+                            "key_columns": [
+                              "order_id"
+                            ],
+                            "schema_name": "shop",
+                            "used_columns": [
+                              "payment_id",
+                              "order_id",
+                              "approved_at"
+                            ],
+                            "estimated_rows": 1.0,
+                            "lookup_condition": "order_id = o.order_id",
+                            "index_access_type": "index_lookup",
+                            "lookup_references": [
+                              "shop.o.order_id"
+                            ],
+                            "estimated_total_cost": 0.2500009127209942,
+                            "pushed_index_condition": "<if>(is_not_null_compl(p), (o.`status` <> 'CANCELLED'), true)"
+                          }
+                        ],
+                        "join_type": "left join",
+                        "operation": "Nested loop left join",
+                        "access_type": "join",
+                        "estimated_rows": 109562.50665664673,
+                        "join_algorithm": "nested_loop",
+                        "estimated_total_cost": 91079.11347192353
+                      }
+                    ],
+                    "group_by": true,
+                    "functions": [
+                      "count(o.order_id)",
+                      "max(p.approved_at)"
+                    ],
+                    "operation": "Group aggregate: count(o.order_id), max(p.approved_at)",
+                    "access_type": "aggregate",
+                    "estimated_rows": 9580.0,
+                    "estimated_total_cost": 116323.93067391586
+                  }
+                ],
+                "operation": "Materialize CTE user_summary",
+                "access_type": "materialize",
+                "estimated_rows": 9580.0,
+                "estimated_total_cost": 118531.30394580527,
+                "estimated_first_row_cost": 118531.30394580527
+              }
+            ],
+            "operation": "Table scan on user_summary",
+            "table_name": "user_summary",
+            "access_type": "table",
+            "used_columns": [
+              "user_id",
+              "order_count",
+              "last_purchase_at"
+            ],
+            "estimated_rows": 9580.0,
+            "estimated_total_cost": 118653.55394580527,
+            "estimated_first_row_cost": 118531.3167067656
+          }
+        ],
+        "operation": "Sort: user_summary.user_id",
+        "access_type": "sort",
+        "sort_fields": [
+          "user_summary.user_id"
+        ],
+        "estimated_rows": 9580.0,
+        "estimated_total_cost": 126051.81576432238,
+        "estimated_first_row_cost": 126051.81576432238
+      },
+      "query_type": "select",
+      "json_schema_version": "2.0"
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 ## A's contribution
 
-A implemented the MySQL schema, shared read-only interfaces, and SQL queries.
+A implemented the MySQL schema, shared read-only interfaces, and SQL queries. A also developed the shared data generator with automatic validation and the unified loading entry point, and supplied the complete dataset used by all databases.
 
 **Part 1 — Database design**
 
