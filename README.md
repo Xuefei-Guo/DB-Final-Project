@@ -6,7 +6,7 @@
 - MySQL 9.7.2
 - MongoDB 9.0.8
 - Redis 8.10.3
-- Neo4j:
+- Neo4j 5.26.19
 
 ## 2. Setup
 
@@ -69,10 +69,4 @@ python -m queries.run_queries --query q12
 python -m queries.run_queries --query q13
 ```
 
-Measure the seven MySQL queries (three-run median and execution plans):
-
-```sh
-python -m mysql.benchmark
-```
-
-Results are saved to `reports/mysql_performance.json`.
+Each selected query runs three times and prints only its median runtime. Query results are saved to `reports/query_results.json`, timings to `reports/query_performance.json`, and execution plans to `reports/query_plans.json`. After all selected queries and plans are collected, all three files are overwritten. If query execution or plan collection fails before saving, the previous files remain. Connection setup and plan collection are excluded from query timings. Q2 clears only Sarah's recent-views cache before each run so all three runs measure a cache miss.

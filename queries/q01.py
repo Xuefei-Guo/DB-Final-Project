@@ -1,6 +1,6 @@
 # Parameters: None
 
-def q01(db):
+def q01(db, *, explain=False):
     """
     Q1: Apparel specifications.
     Returns all fashion products with product_id, name, material, and all variants
@@ -16,6 +16,9 @@ def q01(db):
             "variants": 1,
         },
     ).sort("product_id", 1)
+
+    if explain:
+        return cursor.explain()
 
     results = []
     for doc in cursor:

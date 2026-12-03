@@ -1,7 +1,7 @@
 """Q5: Count all product-page views, including products with zero views."""
 
 
-def q05(db):
+def q05(db, *, explain=False):
     """
     Q5: Count all product-page views without a time filter.
     Returns every catalog product with product_id, name, and view_count (0 if never viewed),
@@ -40,6 +40,13 @@ def q05(db):
         },
         {"$sort": {"view_count": -1, "product_id": 1}},
     ]
+
+    if explain:
+        return db.command(
+            "explain",
+            {"aggregate": "catalog", "pipeline": pipeline, "cursor": {}},
+            verbosity="queryPlanner",
+        )
 
     results = list(db.catalog.aggregate(pipeline))
     for r in results:

@@ -1,6 +1,6 @@
 # Parameters: None
 
-def q04(db, product_variants_by_ids_fn):
+def q04(db, product_variants_by_ids_fn, *, explain=False):
     """
     Q4: In-stock apparel matching target specifications (blue, aqua-blue, or size L).
     Queries MongoDB for matching variant candidates, then calls A's product_variants_by_ids
@@ -26,6 +26,20 @@ def q04(db, product_variants_by_ids_fn):
             }
         },
     ]
+
+    if explain:
+        mongodb_plan = db.command(
+            "explain",
+            {"aggregate": "catalog", "pipeline": pipeline, "cursor": {}},
+            verbosity="queryPlanner",
+        )
+        candidates = list(db.catalog.aggregate(pipeline))
+        candidate_product_ids = list({int(c["product_id"]) for c in candidates})
+        mysql_plan = (
+            product_variants_by_ids_fn(candidate_product_ids, explain=True)
+            if candidates else None
+        )
+        return {"mongodb": mongodb_plan, "mysql": mysql_plan}
 
     candidates = list(db.catalog.aggregate(pipeline))
     if not candidates:

@@ -4,7 +4,7 @@ from bson import Int64
 from queries.context import get_sarah_user_id
 
 
-def q06(db, connection):
+def q06(db, connection, *, explain=False):
     """
     Q6: Search term frequency and UTC time-of-day distribution
     for Sarah over the last 30 UTC days. Only database dependencies are passed.
@@ -83,5 +83,12 @@ def q06(db, connection):
         },
         {"$sort": {"total_count": -1, "search_term": 1}},
     ]
+
+    if explain:
+        return db.command(
+            "explain",
+            {"aggregate": "events", "pipeline": pipeline, "cursor": {}},
+            verbosity="queryPlanner",
+        )
 
     return list(db.events.aggregate(pipeline))

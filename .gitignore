@@ -16,3 +16,8 @@ __pycache__/
 /data/mongo/
 /data/redis/
 /data/regenerated/
+
+# Generated query results, timings, and execution plans.
+/reports/query_results.json
+/reports/query_performance.json
+/reports/query_plans.json

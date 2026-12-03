@@ -1,5 +1,7 @@
 """Provide read-only MySQL interfaces for the other database modules."""
 
+import json
+
 from pymysql.connections import Connection
 
 
@@ -24,14 +26,11 @@ def product_catalog(connection: Connection) -> list[dict]:
 
 
 def product_variants_by_ids(
-    connection: Connection, product_ids: list[int]
-) -> list[dict]:
-    """Return variant IDs, SKUs, prices, and stock for the supplied product IDs.
-
-    Include variants with zero stock. An empty input returns an empty list.
-    """
+    connection: Connection, product_ids: list[int], *, explain: bool = False
+) -> list[dict] | dict | None:
+    """Return variants and stock, or the execution plan when explain is true."""
     if not product_ids:
-        return []
+        return None if explain else []
 
     # Only placeholders are inserted into SQL; bind the ID values separately.
     placeholders = ", ".join(["%s"] * len(product_ids))
@@ -47,6 +46,9 @@ def product_variants_by_ids(
         ORDER BY product_id, variant_id;
     """
     with connection.cursor() as cursor:
+        if explain:
+            cursor.execute("EXPLAIN FORMAT=JSON " + sql, tuple(product_ids))
+            return json.loads(cursor.fetchone()["EXPLAIN"])
         cursor.execute(sql, tuple(product_ids))
         return list(cursor.fetchall())
 

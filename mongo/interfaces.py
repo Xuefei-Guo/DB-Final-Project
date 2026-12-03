@@ -15,7 +15,7 @@ def _subtract_six_calendar_months(dt):
     return dt.replace(year=year, month=month, day=day)
 
 
-def recent_views(db, user_id):
+def recent_views(db, user_id, *, explain=False):
     """
     Read-only interface for C (Q2 cache miss fallback).
     Returns up to 5 distinct products viewed within the past 6 calendar months.
@@ -58,6 +58,13 @@ def recent_views(db, user_id):
             }
         },
     ]
+
+    if explain:
+        return db.command(
+            "explain",
+            {"aggregate": "events", "pipeline": pipeline, "cursor": {}},
+            verbosity="queryPlanner",
+        )
 
     results = list(db.events.aggregate(pipeline))
     for r in results:
