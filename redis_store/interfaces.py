@@ -147,9 +147,10 @@ def active_cart_for_session(session_id: str, connection) -> dict | None:
     if device not in VALID_DEVICES:
         raise ValueError("The stored session has an invalid device.")
 
-    from mysql.interfaces import active_cart_by_user_id
+    from mysql.interfaces import get_active_cart
 
-    cart_id = active_cart_by_user_id(connection, user_id)
+    cart = get_active_cart(connection, user_id)
+    cart_id = cart["cart_id"] if cart is not None else None
     return {"user_id": user_id, "device": device, "cart_id": cart_id}
 
 
@@ -193,6 +194,13 @@ def open_cart_for_session(session_id: str) -> dict | None:
         raise ValueError("The stored session has an invalid device.")
 
     # Import at call time to keep the Redis primitives independent from MySQL.
+    from mysql.db import get_connection
+    from mysql.interfaces import get_active_cart
     from mysql.transactions.carts import open_cart
 
-    return open_cart(user_id, device)
+    cart_id = open_cart(user_id, device)
+    with get_connection() as connection:
+        cart = get_active_cart(connection, user_id)
+    if cart is None or cart["cart_id"] != cart_id:
+        raise ValueError("The cart changed while opening it; try again.")
+    return cart

@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import datetime, timezone
 from bson import Int64, ObjectId
 
 
@@ -10,6 +11,7 @@ def sync_products(db, mysql_products, new_product_specs=None):
     """
     Sync product_id, name, and category_name from A's product_catalog.
     New products and category changes require complete attributes and variants.
+    Supplied specifications also update products whose category is unchanged.
     """
     new_product_specs = new_product_specs or {}
     for item in mysql_products:
@@ -17,16 +19,16 @@ def sync_products(db, mysql_products, new_product_specs=None):
         existing = db.catalog.find_one({"product_id": pid})
         if existing:
             fields = {"name": item["name"], "category_name": item["category_name"]}
-            if existing["category_name"] != item["category_name"]:
-                spec = new_product_specs.get(int(pid))
-                if not spec:
-                    raise ValueError(f"Missing attributes/variants for category change of product_id={pid}")
+            spec = new_product_specs.get(int(pid))
+            if existing["category_name"] != item["category_name"] and not spec:
+                raise ValueError(f"Missing attributes/variants for category change of product_id={pid}")
+            if spec:
                 variants = [
                     {"variant_id": Int64(v["variant_id"]), "attributes": v["attributes"]}
                     for v in spec["variants"]
                 ]
                 _validate_unique_variants(variants)
-                # Change the category and its specifications in the same document update.
+                # Update the category, attributes, and variants in one document operation.
                 fields.update({"attributes": spec["attributes"], "variants": variants})
             db.catalog.update_one(
                 {"product_id": pid},
@@ -87,10 +89,12 @@ def write_variant_specs(db, product_id, variants_input, mysql_variants):
     ]
     _validate_unique_variants(formatted_variants)
 
-    db.catalog.update_one(
+    result = db.catalog.update_one(
         {"product_id": pid},
         {"$set": {"variants": formatted_variants}},
     )
+    if not result.matched_count:
+        raise ValueError("The product does not exist in MongoDB; synchronize it first.")
 
 
 def record_event(db, event_doc, invalidate_recent_views_fn=None):
@@ -99,7 +103,7 @@ def record_event(db, event_doc, invalidate_recent_views_fn=None):
     Triggers C's invalidate_recent_views(user_id) after a new VIEW event is saved.
     """
     doc = dict(event_doc)
-    event_id = doc.get("_id") or ObjectId()
+    event_id = ObjectId(doc.get("_id"))
     doc["_id"] = event_id
     doc["user_id"] = Int64(doc["user_id"])
 
@@ -111,6 +115,13 @@ def record_event(db, event_doc, invalidate_recent_views_fn=None):
         doc["variant_id"] = Int64(doc["variant_id"])
     if doc["event_type"] == "SEARCH" and "search_term" in doc:
         doc["search_term"] = doc["search_term"].strip().lower()
+
+    occurred_at = doc["occurred_at"]
+    if isinstance(occurred_at, str):
+        occurred_at = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+    if not isinstance(occurred_at, datetime) or occurred_at.utcoffset() is None:
+        raise ValueError("occurred_at must include a timezone.")
+    doc["occurred_at"] = occurred_at.astimezone(timezone.utc)
 
     result = db.events.update_one({"_id": event_id}, {"$setOnInsert": doc}, upsert=True)
 
@@ -137,9 +148,13 @@ def record_event(db, event_doc, invalidate_recent_views_fn=None):
 
 def update_view_duration(db, event_id, duration_ms):
     """Update duration_ms on an existing VIEW event when the user leaves the product page."""
-    if duration_ms < 0:
-        raise ValueError("duration_ms must be >= 0")
-    db.events.update_one(
+    if type(duration_ms) is not int or not 0 <= duration_ms <= 2**31 - 1:
+        raise ValueError("duration_ms must be a nonnegative Int32 integer.")
+    if event_id is None:
+        raise ValueError("event_id is required.")
+    result = db.events.update_one(
         {"_id": ObjectId(event_id), "event_type": "VIEW"},
         {"$set": {"duration_ms": int(duration_ms)}},
     )
+    if not result.matched_count:
+        raise ValueError("No matching VIEW event exists.")

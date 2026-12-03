@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
 
 -- Persist carts across devices and retain converted or abandoned cart history.
 -- item_count is the sum of item quantities, maintained by cart transactions.
--- Increment version when cart contents change, not when the cart is opened.
+-- Increment version when cart contents or checkout status changes.
 CREATE TABLE IF NOT EXISTS carts (
     cart_id BIGINT NOT NULL AUTO_INCREMENT,
     user_id BIGINT NOT NULL,

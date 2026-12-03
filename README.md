@@ -13,7 +13,7 @@
 Run commands from the project root.
 
 ```sh
-python3 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 test -e .env || cp .env.example .env
@@ -69,4 +69,4 @@ python -m queries.run_queries --query q12
 python -m queries.run_queries --query q13
 ```
 
-Each selected query runs three times and prints only its median runtime. Query results are saved to `reports/query_results.json`, timings to `reports/query_performance.json`, and execution plans to `reports/query_plans.json`. After all selected queries and plans are collected, all three files are overwritten. If query execution or plan collection fails before saving, the previous files remain. Connection setup and plan collection are excluded from query timings. Q2 clears only Sarah's recent-views cache before each run so all three runs measure a cache miss.
+Each selected query runs three times and prints only its median runtime. Query results are saved to `reports/query_results.json`, timings to `reports/query_performance.json`, and execution plans to `reports/query_plans.json`. After all selected queries and plans are collected, all three files are overwritten.

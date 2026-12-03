@@ -80,16 +80,42 @@ def purchased_order_products(connection: Connection) -> list[dict]:
         return list(cursor.fetchall())
 
 
-def active_cart_by_user_id(connection: Connection, user_id: int) -> int | None:
-    """Return the user's active cart ID, or None when there is no active cart.
+def get_active_cart(connection: Connection, user_id: int) -> dict | None:
+    """Read the user's active cart, items, and current merchandise subtotal.
 
-    The unique active-user constraint guarantees at most one matching row.
+    The caller owns the connection and transaction. Empty carts are included;
+    tax and shipping are determined at checkout.
     """
     with connection.cursor() as cursor:
+        # One statement keeps the cart summary and items in the same read snapshot.
         cursor.execute("""
-            SELECT cart_id
-            FROM carts
-            WHERE user_id = %s AND status = 'ACTIVE';
+            SELECT
+                c.cart_id, c.user_id, c.status, c.created_at, c.updated_at,
+                c.last_device, c.item_count, c.version,
+                ci.variant_id, ci.quantity, pv.product_id, pv.sku,
+                pv.unit_price_cents, pv.stock_qty, p.name
+            FROM carts AS c
+            LEFT JOIN cart_items AS ci ON ci.cart_id = c.cart_id
+            LEFT JOIN product_variants AS pv ON pv.variant_id = ci.variant_id
+            LEFT JOIN products AS p ON p.product_id = pv.product_id
+            WHERE c.user_id = %s AND c.status = 'ACTIVE'
+            ORDER BY ci.variant_id;
         """, (user_id,))
-        row = cursor.fetchone()
-        return row["cart_id"] if row is not None else None
+        rows = list(cursor.fetchall())
+    if not rows:
+        return None
+    cart = {name: rows[0][name] for name in (
+        "cart_id", "user_id", "status", "created_at", "updated_at",
+        "last_device", "item_count", "version",
+    )}
+    cart["items"] = []
+    for row in rows:
+        if row["variant_id"] is not None:
+            item = {name: row[name] for name in (
+                "product_id", "variant_id", "name", "sku", "quantity",
+                "unit_price_cents", "stock_qty",
+            )}
+            item["line_total_cents"] = item["quantity"] * item["unit_price_cents"]
+            cart["items"].append(item)
+    cart["subtotal_cents"] = sum(item["line_total_cents"] for item in cart["items"])
+    return cart

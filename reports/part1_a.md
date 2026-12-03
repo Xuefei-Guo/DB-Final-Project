@@ -2,14 +2,14 @@
 
 ## A's contribution
 
-A implemented the MySQL schema, shared read-only interfaces, and SQL queries. A also developed the shared data generator with automatic validation and the unified loading entry point, and supplied the complete dataset used by all databases.
+A implemented the MySQL schema, shared read-only interfaces, SQL queries, and transaction interfaces for carts, checkout, and returns. A also developed the shared data generator with automatic validation and the unified loading entry point, and supplied the complete dataset used by all databases.
 
 **Part 1 — Database design**
 
 - **Question 1, database selection:** contributed the MySQL choices and reasons for storing relational business data.
 - **Question 2, ERD:** designed 13 relational tables and the complete crow's foot ERD, including data types, keys, and relationship cardinalities.
 - **Question 3, product attributes and variants — MySQL contribution, shared with B:** defined the product/SKU model and per-variant prices and stock, linked to MongoDB through shared IDs.
-- **Question 4, session management — MySQL contribution, shared with C:** designed persistent cart storage and device-tracking fields, and provided the active-cart lookup.
+- **Question 4, session management — MySQL contribution, shared with C:** designed persistent cart storage and device tracking, and implemented cart opening, lookup, and quantity updates through the shared `user_id`.
 - **Question 5, denormalization:** designed `carts.item_count` and explained its read, write, consistency, and storage trade-offs.
 - **Question 7, challenges:** addressed relational data integrity, cross-database consistency, and payment-token storage.
 
@@ -187,7 +187,7 @@ Device sessions are stored in Redis, while persistent carts are stored in MySQL 
 
 MySQL stores cart ownership in `carts.user_id` and selected SKUs and quantities in `cart_items`. A unique constraint permits at most one active cart per user. The user's device sessions identify the same `user_id`, so different devices access the same cart. `last_device` and `updated_at` record the most recent cart access.
 
-Redis session expiry does not delete the cart. After logging in again, the user can restore it through the same `user_id`.
+Redis session expiry does not delete the cart. After logging in again, the user can restore it through the same `user_id`. `open_cart` creates or restores the active cart and records the current device; `get_active_cart` reads its items and subtotal.
 
 TODO (C): Add the Redis session structure, expiry policy, and cross-device session flow.
 
@@ -196,12 +196,13 @@ TODO (C): Add the Redis session structure, expiry policy, and cross-device sessi
 We denormalize the cart item count by storing `SUM(cart_items.quantity)` in `carts.item_count`, so it can be read directly.
 
 - Read: Q7 reads the stored count; the subtotal still requires prices and quantities.
-- Write: Each change to cart items requires recalculating and updating the count, adding work to writes.
-- Consistency: The stored count can differ from the item quantities if it is not maintained correctly. Check it against `SUM(cart_items.quantity)` and recalculate the summary when they differ. Empty carts use zero.
+- Write: `set_cart_item_quantity` recalculates the count when changing cart items, adding work to writes.
+- Consistency: The update function locks the cart and changes its items and count in one transaction. Failure rolls back both changes. Check the count against `SUM(cart_items.quantity)` to detect differences caused by other writers; empty carts use zero.
 - Storage: Each cart stores one extra `BIGINT`, duplicating a value that can be calculated from its items.
 
 ## Question 7. Challenges and payment data security
 
+- Concurrent purchases and partial writes: Two checkouts may compete for the same stock, and a failure could leave an incomplete order. Checkout locks the cart and product records, deducts stock only when enough remains, and commits stock, order items, payment, and cart status together. Any failure rolls back the operation.
 - Cross-database consistency: Copies of related data in different stores can become outdated or disagree. Use shared IDs to match records and define one source of truth for each data type: MySQL for stock, orders, and payment records, and MongoDB for descriptive product attributes. Refresh the Redis cache and Neo4j graph from their source data.
 - Payment security: Storing full card details would expose sensitive payment information. Store provider tokens, payment methods, amounts, approval times, and order references instead of full card numbers or CVV values. This project uses simulated provider tokens.
 

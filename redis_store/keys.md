@@ -111,7 +111,7 @@ walkthrough.
 
 The loader does not modify MySQL carts. To look up the current cart,
 `active_cart_for_session(session_id, connection)` validates and refreshes the
-Redis session, then calls MySQL's `active_cart_by_user_id(user_id)` interface.
+Redis session, then calls MySQL's `get_active_cart(connection, user_id)` interface.
 The result includes the same `cart_id` for sessions from either device, or
 `null` when no active cart exists. When the application opens a cart,
 `open_cart_for_session(session_id)` calls MySQL's `open_cart(user_id, device)`
