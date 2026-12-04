@@ -895,5 +895,4 @@ OpenAI GPT was used to write the data-generation script (`generator/generate.py`
 PCI Security Standards Council. [PCI DSS Tokenization Guidelines](https://www.pcisecuritystandards.org/documents/Tokenization_Guidelines_Info_Supplement.pdf): tokenization replaces card numbers with tokens but does not remove PCI DSS obligations.
 We store simulated provider tokens, never full card numbers or CVV; this project does not claim PCI DSS compliance.
 
-OpenAI ChatGPT (2026-12-03) helped review `requlation.md`, validate the setup, and plan the cross-device cart test.
-We compared Sarah's laptop/tablet cart IDs (both `100001`) and checked AI-assisted report claims against local results; we do not claim Neo4j outperformed SQL.
+OpenAI ChatGPT (2026-12-03) helped plan a cross-device cart test by suggesting that we compare Sarah’s laptop and tablet sessions. We adopted this check and confirmed that both sessions resolve to cart 100001
