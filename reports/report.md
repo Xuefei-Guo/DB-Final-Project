@@ -6,25 +6,146 @@ Team members: Jingyi Xiang, Philia Juang, and Xuefei Guo.
 
 ### 1.1 Database Choice per Feature
 
-The following features use MySQL with the InnoDB storage engine.
-
 | Feature | Database type | Product | Reason |
 |---|---|---|---|
-| Users and persistent carts | Relational | MySQL | Foreign keys identify the cart owner. A unique constraint permits one active cart per user. |
-| SKU prices and inventory | Relational | MySQL | Structured rows track each SKU separately. Constraints reject negative prices and stock. |
-| Orders and payments | Relational | MySQL | Foreign keys link order items and payments to orders, supporting joined queries and valid references. |
-| Shipping choices, fees, and estimates | Relational | MySQL | Structured rows store delivery choices and durations. Each order saves the chosen shipping details. |
-| Returns, refunds, and exchanges | Relational | MySQL | Returns refer to purchased items through foreign keys. Separate detail tables represent refund and exchange outcomes. |
+| Users and persistent carts | Relational | MySQL | Carts need persistent storage and valid links to users and SKUs. MySQL provides relational tables and foreign keys. |
+| SKU prices and inventory | Relational | MySQL | Each SKU needs valid prices and stock quantities. MySQL provides constraints and transactions to keep inventory updates consistent. |
+| Orders and payments | Relational | MySQL | Orders, payment records, and inventory must stay consistent. MySQL supports transactions across these related records. |
+| Shipping choices, fees, and estimates | Relational | MySQL | Shipping options, fees, tax, and delivery estimates are structured and linked to orders, making relational tables suitable. |
+| Returns, refunds, and exchanges | Relational | MySQL | Returns must link to purchased items and track refund or exchange outcomes. MySQL supports these relationships with foreign keys and transactions. |
 
-TODO (Jingyi Xiang): Add MongoDB choices for category-specific product attributes and behavior events, with reasons.
+TODO (Jingyi Xiang): Add MongoDB rows to this table for category-specific product attributes, variant specifications, and behavior events, with reasons.
 
-TODO (Philia Juang): Add Redis choices for device sessions and the recent-view cache, and the Neo4j choice for purchase relationships, with reasons.
+TODO (Philia Juang): Add Redis rows to this table for device sessions and the recent-view cache, and a Neo4j row for co-purchase relationships, with reasons.
 
 ### 1.2 Relational Schema and ERD
 
-TODO (Xuefei Guo): Insert the final rendered crow's foot ERD. Include all tables, columns and data types, primary and foreign keys, and relationship cardinalities. Match the implemented SQL DDL.
-
-Each return has one refund or exchange detail. Confirmed, shipped, and delivered orders require an approved payment.
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "26px"}, "er": {"fontSize": 26, "entityPadding": 8, "nodeSpacing": 20, "rankSpacing": 30, "useMaxWidth": true}, "themeCSS": "text, .nodeLabel, .edgeLabel .label { font-size: 26px !important; } rect.er.attributeBoxOdd, rect.er.attributeBoxEven { stroke: none !important; } .node .divider { display: none !important; }"}}%%
+erDiagram
+    direction LR
+    USERS {
+        BIGINT user_id PK
+        VARCHAR(100) name
+        VARCHAR(254) email UK
+        DATETIME(6) created_at
+    }
+    CATEGORIES {
+        BIGINT category_id PK
+        VARCHAR(64) name UK
+    }
+    PRODUCTS {
+        BIGINT product_id PK
+        BIGINT category_id FK
+        VARCHAR(160) name
+        SMALLINT return_window_days
+        BIGINT restocking_fee_cents
+    }
+    PRODUCT_VARIANTS {
+        BIGINT variant_id PK
+        BIGINT product_id FK
+        VARCHAR(64) sku UK
+        BIGINT unit_price_cents
+        INT stock_qty
+    }
+    CARTS {
+        BIGINT cart_id PK
+        BIGINT user_id FK
+        ENUM status
+        DATETIME(6) created_at
+        DATETIME(6) updated_at
+        ENUM last_device
+        BIGINT item_count
+        BIGINT version
+        BIGINT active_user_id UK
+    }
+    CART_ITEMS {
+        BIGINT cart_id PK, FK
+        BIGINT variant_id PK, FK
+        INT quantity
+    }
+    SHIPPING_OPTIONS {
+        BIGINT shipping_option_id PK
+        VARCHAR(64) name
+        BIGINT fee_cents
+        SMALLINT dispatch_days
+        SMALLINT transit_days
+        BOOLEAN is_enabled
+    }
+    ORDERS {
+        BIGINT order_id PK
+        BIGINT cart_id FK, UK
+        BIGINT shipping_option_id FK
+        VARCHAR(64) shipping_name_snapshot
+        ENUM status
+        DATETIME(6) placed_at
+        BIGINT subtotal_cents
+        BIGINT tax_cents
+        BIGINT shipping_fee_cents
+        BIGINT total_cents
+        DATETIME(6) estimated_ship_at
+        DATETIME(6) estimated_delivery_at
+        DATETIME(6) shipped_at
+        DATETIME(6) delivered_at
+    }
+    %% ORDER_ITEMS has a composite unique key on (order_id, variant_id).
+    ORDER_ITEMS {
+        BIGINT order_item_id PK
+        BIGINT order_id FK
+        BIGINT variant_id FK
+        INT quantity
+        VARCHAR(160) product_name_snapshot
+        BIGINT unit_price_cents
+        SMALLINT return_window_days
+        BIGINT restocking_fee_cents
+    }
+    PAYMENTS {
+        BIGINT payment_id PK
+        BIGINT order_id FK, UK
+        ENUM method
+        VARCHAR(160) provider_token
+        BIGINT amount_cents
+        DATETIME(6) approved_at
+    }
+    RETURNS {
+        BIGINT return_id PK
+        BIGINT order_item_id FK, UK
+        INT quantity
+        ENUM resolution
+        ENUM status
+        VARCHAR(255) reason
+        DATETIME(6) requested_at
+        DATETIME(6) updated_at
+        VARCHAR(24) return_shipping_method
+        VARCHAR(160) return_label_ref
+        VARCHAR(64) return_tracking_code
+        DATETIME(6) estimated_resolution_at
+    }
+    RETURN_REFUNDS {
+        BIGINT return_id PK, FK
+        BIGINT refund_amount_cents
+        BIGINT restocking_fee_cents
+    }
+    RETURN_EXCHANGES {
+        BIGINT return_id PK, FK
+        BIGINT exchange_variant_id FK
+        DATETIME(6) shipped_at
+    }
+    USERS ||..o{ CARTS : owns
+    CATEGORIES ||..o{ PRODUCTS : classifies
+    PRODUCTS ||..|{ PRODUCT_VARIANTS : has
+    CARTS ||--o{ CART_ITEMS : holds
+    PRODUCT_VARIANTS ||--o{ CART_ITEMS : selected
+    CARTS ||..o| ORDERS : converts
+    SHIPPING_OPTIONS ||..o{ ORDERS : selected
+    ORDERS ||..|{ ORDER_ITEMS : contains
+    PRODUCT_VARIANTS ||..o{ ORDER_ITEMS : purchased
+    ORDERS ||..o| PAYMENTS : paid
+    ORDER_ITEMS ||..o| RETURNS : returned
+    RETURNS ||--o| RETURN_REFUNDS : refunded
+    RETURNS ||--o| RETURN_EXCHANGES : exchanged
+    PRODUCT_VARIANTS ||..o{ RETURN_EXCHANGES : replacement
+```
 
 ### 1.3 Varying Product Attributes and Variants
 
@@ -40,7 +161,7 @@ Device sessions are stored in Redis, while persistent carts are stored in MySQL 
 
 MySQL stores cart ownership in `carts.user_id` and selected SKUs and quantities in `cart_items`. A unique constraint permits at most one active cart per user. The user's device sessions identify the same `user_id`, so different devices access the same cart. `last_device` and `updated_at` record the most recent cart access.
 
-Redis session expiry does not delete the cart. After logging in again, the user can restore it through the same `user_id`. `open_cart` creates or restores the active cart and records the current device; `get_active_cart` reads its items and subtotal.
+Redis session expiry does not delete the cart. After logging in again, the user retrieves the active cart through the same `user_id`. If no active cart exists, a new one is created.
 
 TODO (Philia Juang): Add the Redis session structure, expiry policy, and cross-device session flow.
 
@@ -48,16 +169,39 @@ TODO (Philia Juang): Add the Redis session structure, expiry policy, and cross-d
 
 We denormalize the cart item count by storing `SUM(cart_items.quantity)` in `carts.item_count`, so it can be read directly.
 
-- Read: Q7 reads the stored count; the subtotal still requires prices and quantities.
-- Write: `set_cart_item_quantity` recalculates the count when changing cart items, adding work to writes.
-- Consistency: The update function locks the cart and changes its items and count in one transaction. Failure rolls back both changes. Check the count against `SUM(cart_items.quantity)` to detect differences caused by other writers; empty carts use zero.
+- Read: The count can be read without summing item quantities each time. The subtotal still requires prices and quantities.
+- Write: Changes to cart items also require recalculating and saving the count, adding work to writes.
+- Consistency: Missed updates can leave the stored count incorrect. Lock the cart and update its items and count in one transaction. If they disagree, recalculate the count from the items; empty carts use zero.
 - Storage: Each cart stores one extra `BIGINT`, duplicating a value that can be calculated from its items.
 
 ### 1.6 Data Flow
 
-TODO (Philia Juang leads; Xuefei Guo supplies MySQL details; Jingyi Xiang supplies MongoDB details): Insert a data flow diagram covering MySQL, MongoDB, Redis, and Neo4j. Identify the source and destination of each flow, when it runs, and how shared IDs connect the stores.
+MySQL stores users, SKU prices and stock, carts, orders, payments, and returns. Its changes become available to new transactions after commit. The Python application exchanges data between stores and uses shared IDs to match records.
 
-TODO (Philia Juang leads; Xuefei Guo supplies MySQL details; Jingyi Xiang supplies MongoDB details): State data freshness and latency expectations. Distinguish batch loading, application writes, cache refresh, and graph synchronization. Explain what happens after a failed write or synchronization.
+```mermaid
+flowchart LR
+    SQL[("MySQL<br/>Business data")]
+    APP["Python application"]
+    MONGO[("MongoDB<br/>Product attributes and events")]
+    REDIS[("Redis<br/>Sessions and cache")]
+    NEO[("Neo4j<br/>Purchase relationships")]
+
+    SQL <-->|"Read and write"| APP
+    APP <-->|"Product details and events"| MONGO
+    APP <-->|"Sessions and recent views"| REDIS
+    APP -->|"Refresh from MySQL"| NEO
+    NEO -->|"Related products"| APP
+```
+
+- Product sync: Copy product IDs, names, and categories from MySQL to MongoDB when synchronization runs. Detailed attributes stay in MongoDB.
+- Events: Save user actions in MongoDB. Record cart actions after the MySQL cart update commits.
+- Sessions: Read the user ID from Redis, then use it to find the user's cart in MySQL.
+- Recent views: Read Redis first. On a cache miss, read MongoDB and cache the result for five minutes. A new view clears that user's cache. If clearing fails, the cache still expires after its TTL.
+- Purchase graph: When synchronization runs, copy products and paid, non-cancelled orders from one consistent MySQL snapshot to Neo4j. Later changes appear after the next successful sync. Rerun synchronization if it fails.
+
+Freshness: MySQL changes are visible to new transactions after commit. Cached views may be up to five minutes old. Catalog copies and Neo4j may lag until the next successful sync.
+
+Latency: Cache hits avoid an extra MongoDB read and should be faster than cache misses. Read queries target under two seconds.
 
 ### 1.7 Challenges and Payment Data Security
 
@@ -65,7 +209,9 @@ TODO (Philia Juang leads; Xuefei Guo supplies MySQL details; Jingyi Xiang suppli
 - Cross-database consistency: Copies of related data in different stores can become outdated or disagree. Use shared IDs to match records and define one source of truth for each data type: MySQL for stock, orders, and payment records, and MongoDB for descriptive product attributes. Refresh the Redis cache and Neo4j graph from their source data.
 - Payment security: Storing full card details would expose sensitive payment information. Store provider tokens, payment methods, amounts, approval times, and order references instead of full card numbers or CVV values. This project uses simulated provider tokens.
 
-TODO (Xuefei Guo finalizes; Jingyi Xiang supplies MongoDB details; Philia Juang supplies Redis/Neo4j details): Add the chosen synchronization and failure-handling strategy.
+TODO (Jingyi Xiang): Add challenges specific to the MongoDB design and their mitigations.
+
+TODO (Philia Juang): Add challenges specific to the Redis and Neo4j designs and their mitigations.
 
 ### 1.8 In-memory Storage
 
@@ -87,15 +233,7 @@ TODO (Philia Juang): Explain how purchase data is synchronized from MySQL. Use t
 
 ## Part 2. Fetching Data
 
-The tasks use the assignment's fixed filters. Sarah is identified by name, and time windows use the current UTC time. No manual business parameters are required.
-
-Each query is evaluated on the full dataset. Runtime is reported as the median of three runs; cross-store timings include application-code execution. Results, runtimes, and available execution plans are presented with each query below.
-
-<!-- For each task, include the native query for every store it reads and the
-Python code that combines results when applicable. Place results, three runtime
-measurements, their median, and the available execution plans in that task's
-section. Use a labeled result excerpt and total row count for large results.
-Include a brief interpretation of the plan; Redis has no query execution plan. -->
+Sarah is identified by name, and time windows use the current UTC time. No manual parameters are required.
 
 ### Q1. Fashion Products and Attributes
 
