@@ -2,6 +2,8 @@
 
 Team members: Jingyi Xiang, Philia Juang, and Xuefei Guo.
 
+GitHub repository: [Project](https://github.com/Xuefei-Guo/DB-Final-Project)
+
 ## Part 1. Database Design
 
 ### 1.1 Database Choice per Feature
