@@ -224,9 +224,9 @@ Latency: Redis quickly returns sessions and cached views. Cache misses require a
 
 ### 1.8 In-memory Storage
 
-Redis provides fast access to device sessions and cached Q2 results. Sessions use a 30-minute sliding TTL, as described in Section 1.4.
+Redis stores device sessions for fast, frequent reads and automatic expiry. Each valid session read resets the 30-minute TTL.
 
-Q2 uses a cache-aside strategy. Cache misses retrieve the five most recently viewed distinct products within six calendar months from MongoDB. Results, including empty lists, are cached for five minutes. New VIEW events invalidate the corresponding user's cache, while dataset reloads clear all recent-view keys. The TTL bounds potential staleness if invalidation fails.
+Redis also caches recent-view lists by user to reduce repeated MongoDB reads. With cache-aside, a cache miss reads MongoDB and caches the result for five minutes. New views invalidate the user's cached list, which is rebuilt on the next request. If invalidation fails, the cached list expires within five minutes.
 
 ### 1.9 Behavior Tracking
 
