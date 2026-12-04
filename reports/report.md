@@ -15,12 +15,12 @@ A stock keeping unit (SKU) is a specific sellable product variant, such as a blu
 | Orders and payments | Relational | MySQL | Orders, payment records, and inventory must stay consistent. MySQL supports transactions across these related records. |
 | Shipping choices, fees, and estimates | Relational | MySQL | Shipping options, fees, tax, and delivery estimates are structured and linked to orders, making relational tables suitable. |
 | Returns, refunds, and exchanges | Relational | MySQL | Returns must link to purchased items and track refund or exchange outcomes. MySQL supports these relationships with foreign keys and transactions. |
-| Category-specific product attributes | Document | MongoDB | Fashion items need a `material`, headphones need battery life, connectivity, and weight, and ceramics need a type, care instructions, and dimensions. Each catalog document carries only the fields its category uses, while a JSON Schema validator enforces the required fields. |
-| Variant specifications | Document | MongoDB | A dress varies by color and size, and a vase by dimensions. Keeping variants in the product's `variants` array lets one read return the product and its specifications. Each `variant_id` maps to the MySQL row holding that SKU's price and stock. |
-| User behavior events (views, clicks, searches, cart actions) | Document | MongoDB | Events have type-specific fields and are written at high volume. One `events` collection supports these event shapes, compound indexes, and batched `insert_many` loading. |
-| Per-device login sessions | Key-value | Redis | The application frequently looks up and refreshes a small session record by opaque session ID. Redis provides fast key access and expires idle sessions automatically. |
-| Recent-view query results | Key-value | Redis | Q2 repeatedly requests a small per-user result. Redis caches the derived list for five minutes; a miss can rebuild it from MongoDB. |
-| Co-purchase relationships | Graph | Neo4j | Q12 follows product-to-order-to-product relationships. Neo4j stores these links directly, making bounded relationship traversal natural without repeatedly joining order, item, product, and category tables. |
+| Category-specific product attributes | Document | MongoDB | MongoDB supports category-specific attributes while enforcing required fields through JSON Schema validation. |
+| Variant specifications | Document | MongoDB | Embedded variants enable single-document retrieval, while shared variant_id values link specifications to MySQL prices and stock. |
+| User behavior events (views, clicks, searches, cart actions) | Document | MongoDB | Flexible event documents, compound indexes, and batch inserts support diverse event types and high-volume writes.|
+| Per-device login sessions | Key-value | Redis | Fast key-based access and automatic TTL expiration support short-lived device sessions. |
+| Recent-view query results | Key-value | Redis | A five-minute cache reduces repeated MongoDB queries for recent-view results. |
+| Co-purchase relationships | Graph | Neo4j | Direct product-order relationships enable bounded co-purchase traversal without repeated relational joins. |
 
 ### 1.2 Relational Schema and ERD
 
@@ -169,15 +169,11 @@ We chose MongoDB because it lets each category keep exactly the fields it needs,
 
 ### 1.4 Session Management
 
-Device sessions are stored in Redis, while persistent carts are stored in MySQL and linked to the user by `user_id`.
+Device sessions are stored in Redis, while persistent carts are stored in MySQL. A unique constraint ensures at most one active cart per user, allowing multiple devices to access the same cart through `user_id`.
 
-MySQL stores cart ownership in `carts.user_id` and selected SKUs and quantities in `cart_items`. A unique constraint permits at most one active cart per user. The user's device sessions identify the same `user_id`, so different devices access the same cart. `last_device` and `updated_at` record the most recent cart access.
+Each device receives a random session ID stored under `session:{session_id}`, containing `user_id`, `device`, `issued_at`, and `last_seen_at`. A Lua script atomically updates the last-seen timestamp and refreshes the 30-minute inactivity TTL. Logout deletes only the corresponding device session.
 
-Redis session expiry does not delete the cart. After logging in again, the user retrieves the active cart through the same `user_id`. If no active cart exists, a new one is created.
-
-Each device receives a separate random session ID. Redis stores it under `session:{session_id}` as JSON containing the shared `user_id`, `device`, `issued_at`, and `last_seen_at`. The key expires after 30 minutes of inactivity. `read_session` uses a Lua script to check the key, update `last_seen_at`, and refresh the TTL atomically; logout deletes only that device's key.
-
-When a valid session opens a cart, the application uses its user ID to read or create that user's active MySQL cart and records the device in `last_device`. During the full-data integration check, Sarah's laptop and tablet sessions both resolved to cart `100001`. The session records are independent, but the persistent cart is shared through `user_id`.
+Session expiry does not affect persistent carts. During integration testing, Sarah's laptop and tablet sessions both resolved to cart 100001, confirming cross-device cart persistence.
 
 ### 1.5 Denormalization
 
@@ -190,7 +186,7 @@ We denormalize the cart item count by storing `SUM(cart_items.quantity)` in `car
 
 ### 1.6 Data Flow
 
-MySQL stores users, SKU prices and stock, carts, orders, payments, and returns. Its changes become available to new transactions after commit. The Python application exchanges data between stores and uses shared IDs to match records.
+The Python application coordinates data flow across databases using shared identifiers. MySQL is the transactional source of truth.
 
 ```mermaid
 flowchart LR
@@ -216,30 +212,28 @@ flowchart LR
     NEO -->|"Q12 co-purchase results"| APP
 ```
 
-- **Catalog and graph sync:** The application reads catalog rows from MySQL and writes names and categories to MongoDB. For Neo4j, it reads the catalog and paid, non-cancelled order products in one repeatable-read MySQL snapshot, then synchronizes the graph. These copies are refreshed after load or source changes; they may lag MySQL until the next successful sync.
-- **Events and carts:** The application writes behavior events to MongoDB. Cart-action events are written after the MySQL cart update commits. A successful new VIEW invalidates that user's recent-view cache.
-- **Sessions and Q2:** Sessions are read from Redis and identify the user whose persistent cart is read from MySQL. Q2 checks Redis first; on a miss, it reads MongoDB and caches the result for five minutes.
-- **Freshness and recovery:** MySQL is the source of truth for carts and purchases. A recent-view cache may be stale for at most five minutes if invalidation fails. The Neo4j graph reflects its last successful full snapshot; if synchronization fails, rerun it, and the transaction prevents a partial graph refresh from being committed.
-- **Observed sync:** A timed idempotent synchronization of the loaded full-data snapshot returned `last_synced_at = 2026-12-04T05:41:26.438Z` and took 15.542131 seconds, including the MySQL snapshot read, Neo4j connection/schema check, transactional graph writes, and stale-data cleanup. This timestamp is generated before the Neo4j write transaction and identifies the sync run rather than its exact commit time. The resulting graph contained 5,000 products, 94,986 eligible orders, and 293,205 purchase edges.
+- **Catalog and graph sync:** MongoDB receives product names and categories from MySQL. Neo4j synchronizes catalog data and paid, non-cancelled purchases from a consistent repeatable-read MySQL snapshot. Both copies are refreshed after data loads or source changes.
+- **Events and carts:** Behavior events are stored in MongoDB. Cart-action events follow successful MySQL commits, while newly inserted VIEW events invalidate the corresponding Redis cache.
+- **Sessions and Q2:** Redis sessions identify users for MySQL cart retrieval. Q2 retrieves cached results from Redis or rebuilds them from MongoDB with a five-minute TTL.
+- **Freshness and recovery:** MongoDB catalog copies and the Neo4j graph may lag MySQL until the next successful sync. Failed cache invalidation may leave recent-view results stale for up to five minutes. Failed graph synchronization can be retried without committing partial updates.
+- **Observed sync:** An idempotent full-data synchronization took 15.542 seconds, including snapshot retrieval, connection and schema checks, transactional graph writes, and stale-data cleanup. The resulting graph contained 5,000 products, 94,986 eligible orders, and 293,205 purchase edges.
 
 ### 1.7 Challenges and Payment Data Security
 
 - Concurrent purchases and partial writes: Two checkouts may compete for the same stock, and a failure could leave an incomplete order. Checkout locks the cart and product records, deducts stock only when enough remains, and commits stock, order items, payment, and cart status together. Any failure rolls back the operation.
 - Cross-database consistency: Copies of related data in different stores can become outdated or disagree. Use shared IDs to match records and define one source of truth for each data type: MySQL for stock, orders, and payment records, and MongoDB for descriptive product attributes. Refresh the Redis cache and Neo4j graph from their source data.
 - Payment security: Storing full card details would expose sensitive payment information. Store provider tokens, payment methods, amounts, approval times, and order references instead of full card numbers or CVV values. This project uses simulated provider tokens.
-
 - Product copies and variant drift: MongoDB keeps its own copy of each product's ID, name, and category, and its variant IDs must agree with MySQL. `sync_products` refreshes names and categories from MySQL, but refuses a new product, or a category change, unless complete attributes and variants come with it. `write_variant_specs` goes further and compares the supplied variant IDs against the MySQL variants, rejecting any mismatch. Duplicate variant IDs, or two variants of one product with identical attributes, are rejected as well.
 - Flexible schema versus data quality: Left alone, a document store will accept almost anything. To prevent that, the `$jsonSchema` validators on `catalog` and `events` require the right fields and types for every category and event type, and a malformed document is rejected at insert time.
 - Duplicate events and slow scans: A retry could easily save the same event twice, and without indexes every query would read all 500,000 events. `record_event` therefore upserts with `$setOnInsert` on a client-supplied `_id`, so a replayed event adds nothing. Compound indexes on the user, product, and time filters keep the queries from scanning the whole collection.
-
-- Redis availability and stale cache: Session reads cannot proceed while Redis is unavailable; if Redis loses session keys or a session expires, the user must sign in again. The cart remains in MySQL. Recent views are derived from MongoDB and can be rebuilt after a cache miss. If VIEW invalidation fails, the five-minute TTL bounds how long a stale result is served.
-- Graph freshness and failed sync: Neo4j is a read model of MySQL purchases and can lag after a transaction. The synchronizer reads a consistent MySQL snapshot, applies MERGE operations and stale-data cleanup in one Neo4j transaction, and records the successful sync timestamp. A failed transaction can be retried from the source snapshot; it does not leave a partially committed graph.
+- Redis availability and stale cache: Lost or expired sessions require reauthentication, but persistent carts remain in MySQL. Recent-view caches are rebuildable from MongoDB, with a five-minute TTL bounding staleness.
+- Graph freshness and failed sync: Neo4j synchronization uses a consistent MySQL snapshot and atomic graph updates. Failed transactions can be retried without leaving partial updates.
 
 ### 1.8 In-memory Storage
 
-Redis is suitable for both short-lived sessions and the small, frequently requested Q2 result. A session lookup is keyed by a random session ID; Redis refreshes its 30-minute inactivity TTL on each valid read. The user's durable cart is not stored in Redis, so an expired session can be replaced after login without losing the cart in MySQL.
+Redis provides fast access to device sessions and cached Q2 results. Sessions use a 30-minute sliding TTL, as described in Section 1.4.
 
-Recent views use cache-aside behavior. Q2 returns the cached list on a hit. On a miss, it asks MongoDB for the five most recently viewed distinct products in the six-calendar-month window, stores the result for five minutes, and returns it. Empty results are cached too. A newly inserted VIEW deletes that user's cache key; loading a new data set clears recent-view keys. If invalidation fails, stale data can be served only until the five-minute key expires. Redis is not the source of truth: sessions can be recreated after login, and the Q2 list can be rebuilt from MongoDB.
+Q2 uses a cache-aside strategy. Cache misses retrieve the five most recently viewed distinct products within six calendar months from MongoDB. Results, including empty lists, are cached for five minutes. New VIEW events invalidate the corresponding user's cache, while dataset reloads clear all recent-view keys. The TTL bounds potential staleness if invalidation fails.
 
 ### 1.9 Behavior Tracking
 
@@ -285,9 +279,9 @@ The Neo4j model stores one node per eligible order, product style, and category:
 
 The schema creates uniqueness constraints for `Order.order_id`, `Product.product_id`, and `Category.name`. A `SyncMetadata` node records the last successful run and snapshot counts.
 
-`sync_purchase_graph()` reads `product_catalog` and `purchased_order_products` using the same repeatable-read MySQL snapshot. It merges nodes and relationships by their business IDs, replaces category links when needed, removes stale relationships and nodes, and commits the write and cleanup as one Neo4j transaction. Repeating the same snapshot is idempotent. At the full-data reload, the graph contained 5,000 products, 94,986 eligible orders, and 293,205 `CONTAINS` edges.
+`sync_purchase_graph()` reads `product_catalog` and `purchased_order_products` using the same repeatable-read MySQL snapshot. It merges nodes and relationships by their business IDs, replaces category links when needed, removes stale relationships and nodes, and commits the write and cleanup as one Neo4j transaction. Repeating the same snapshot is idempotent.
 
-Q12 follows the relationship pattern from a `headphones` category to its products, then to orders containing those products, then to other products in those orders. This kind of bounded adjacency traversal can avoid repeatedly joining order items, variants, products, and categories when the query starts from a selective set of nodes. The benefit depends on how many starting products and orders are reached; a broad category or very high-volume order neighborhood can still produce many paths. The measured Q12 median was 0.197382 seconds on this data set. We did not benchmark an equivalent SQL query, so this result meets the two-second target but does not establish that Neo4j is faster than MySQL for this workload.
+Q12 uses bounded relationship traversal to identify products co-purchased with headphones, avoiding repeated relational joins. Performance depends on the size of the traversed neighborhood. Detailed query results and execution plans are presented in Q12.
 
 ## Part 2. Fetching Data
 
