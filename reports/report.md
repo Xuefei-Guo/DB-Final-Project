@@ -505,9 +505,9 @@ MongoDB first narrows the catalog to fashion products, then expands and filters 
 
 ### Q5. Product Page View Counts
 
-Database(s): MongoDB.
+Database: MongoDB. Code: `queries/q05.py`.
 
-Code: `queries/q05.py`.
+Count all `VIEW` events for each catalog product, without a time filter. Products without views receive zero. Sort by view count descending, then product ID ascending.
 
 ```javascript
 db.catalog.aggregate([
@@ -525,9 +525,7 @@ db.catalog.aggregate([
 ])
 ```
 
-Starting from `catalog` guarantees that every product appears. For each one, the `$lookup` counts its `VIEW` events with no time limit, and `$ifNull` turns a missing count into 0. The output lists `product_id`, `name`, and `view_count`, ordered by views from highest to lowest and then by `product_id`.
-
-Results: all 5,000 products are returned, and their view counts add up to 300,072, exactly the number of `VIEW` events, so no view is lost or counted twice. Product 29, "Summer Dress 29", leads with 12,810 views, while the least viewed product has just 2. Every product has at least one view, so the zero-count case never occurs in this dataset. The distribution is strongly skewed: the average is only about 60 views per product, yet the top five each exceed 12,500. A separate tally of `VIEW` events by product in Python gave the same order and values.
+Results: 5,000 products with 300,072 views in total. Only the top five products are shown below.
 
 | Rank | Product ID | Name | Views |
 |---|---|---|---|
@@ -537,17 +535,18 @@ Results: all 5,000 products are returned, and their view counts add up to 300,07
 | 4 | 17 | Summer Dress 17 | 12,605 |
 | 5 | 25 | Summer Dress 25 | 12,554 |
 
-Runtime (seconds), runs 1-3: 0.667860, 0.725452, 0.616732; median: 0.667860. This is the slowest of the MongoDB queries, yet it stays well under the two-second target.
+Runtime (seconds), runs 1-3: 0.422206, 0.379181, 0.361487; median: 0.379181.
 
-Execution plans (condensed):
+Execution plan (condensed):
 
 ```text
-catalog: PROJECTION_SIMPLE -> COLLSCAN (all 5,000 products)
-$lookup, once per product: GROUP -> COUNT_SCAN idx_events_type_product
-then $project, $sort
+catalog: COLLSCAN -> PROJECTION_SIMPLE
+$lookup events: $match -> $group (count) -> $project
+$project: missing counts -> 0
+$sort: view_count DESC, product_id ASC
 ```
 
-Since every product must be returned, scanning the whole catalog is unavoidable. For each product, the lookup counts entries in `idx_events_type_product` without opening a single event document. That work grows with both the number of products and the number of entries counted, which is why this query takes longer than the others.
+The recorded plan scans the catalog, counts matching `VIEW` events for each product, and sorts the computed view counts.
 
 ### Q6. Sarah's Search Terms in the Past 30 Days by Frequency and Time of Day
 
