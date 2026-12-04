@@ -230,33 +230,18 @@ Redis also caches recent-view lists by user to reduce repeated MongoDB reads. Wi
 
 ### 1.9 Behavior Tracking
 
-Every user action becomes one document in the MongoDB `events` collection. The application records a view when a product page opens and a click when the user clicks a product. A search is logged when it is submitted. Cart actions are written only after the MySQL cart update commits, so an event never describes a change that was rolled back.
+The application records product views, searches, clicks, and cart actions as separate documents in MongoDB's `events` collection. This supports different event structures and keeps behavior logs separate from MySQL transaction data.
 
-| Field | Type | Used by |
-|---|---|---|
-| `_id` | ObjectId | All events. Retries reuse it. |
-| `user_id` | Int64 | All events, matches MySQL `users.user_id` |
-| `event_type` | `VIEW`, `CLICK`, `SEARCH`, `CART_ACTION` | All events |
-| `occurred_at` | UTC date | All events |
-| `device` | `tablet`, `laptop`, `phone`, `desktop` | All events |
-| `product_id` | Int64 | `VIEW` and `CLICK` (required), `CART_ACTION` |
-| `duration_ms` | Int32, at least 0 | `VIEW` |
-| `search_term` | string | `SEARCH` (required) |
-| `cart_id`, `variant_id`, `cart_action` | Int64, Int64, `ADD`, `SET_QUANTITY`, or `REMOVE` | `CART_ACTION` (all required) |
+- Common information: Event ID, user ID, event type, occurrence time, and device.
+- Views and clicks: Product ID. Views can also record time spent on the page in milliseconds.
+- Searches: The search term.
+- Cart actions: Cart ID, variant ID, and the operation performed.
 
-A sample view: `{user_id: 1, event_type: "VIEW", occurred_at: 2026-07-04T15:26:10.513Z, device: "tablet", product_id: 1, duration_ms: 66101}`.
+Events use the same user, product, cart, and variant IDs as MySQL, with timestamps stored in UTC. Cart actions are recorded only after the MySQL update commits. Retries reuse the same event ID to avoid duplicate inserts. View duration can be added when the user leaves the page.
 
-- Shared IDs: the user, product, cart, and variant IDs are the same values used in MySQL, which is what lets an event be matched to a catalog entry, a user, or a cart.
-- UTC timestamps: `record_event` refuses a timestamp that has no time zone and converts the rest to UTC. The loader treats generated data the same way, so every time window, including the four periods in Q6, is measured in UTC.
-- Duplicates: each write is `update_one({_id}, {$setOnInsert: doc}, upsert=True)`. Replaying an `_id` therefore leaves a single document, and only the first insert of a `VIEW` clears that user's Redis recent-view cache. Search terms are trimmed and lowercased as they are stored.
-- View duration: a `VIEW` is first saved without a duration. When the user leaves the page, `update_view_duration` fills in `duration_ms`, accepting only an integer between 0 and 2^31 - 1 and only for an existing `VIEW` event.
-
-The dataset holds 500,000 events, made up of 300,072 views, 75,224 searches, 75,004 clicks, and 49,700 cart actions, and occupies about 66 MB of data plus 14 MB of indexes. Events are written once and never joined to one another, so a flat collection with one document per event is enough. Because the four types differ only in their optional fields, they can share a collection and a single set of indexes.
-
-- Batch loading: `mongo/load.py` streams the JSONL file and sends every 1,000 documents to `insert_many`. The collections, validators, and indexes exist before the first batch, so each document is validated on the way in and the indexes grow as data arrives.
-- `idx_events_user_type_time` covers `(user_id, event_type, occurred_at)` and serves Q2 and Q6. Both queries fix a user and an event type and then filter by time, so a single index range scan reaches exactly the events they need.
-- `idx_events_type_product` covers `(event_type, product_id)` and serves Q5. Counting one product's views needs only index entries, so no event document is read.
-- `idx_catalog_category_product` covers `(category_name, product_id)`. Q1 and Q4 read only fashion products, and this index returns them already in product order. A separate unique index on `product_id` guarantees one catalog document per product.
+Two compound indexes support common queries over large event histories:
+- `(user_id, event_type, occurred_at)` supports retrieving a user's views or searches over a time range.
+- `(event_type, product_id)` supports counting views for each product.
 
 ### 1.10 Graph Model
 
