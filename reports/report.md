@@ -245,21 +245,25 @@ Two compound indexes support common queries over large event histories:
 
 ### 1.10 Graph Model
 
-The Neo4j model stores one node per eligible order, product style, and category:
+The graph model supports questions such as which products are often bought together and which categories appear in the same order. Neo4j follows stored relationships from a product to its orders, then to other products and their categories. Equivalent SQL queries join order items with product variants, products, and categories. Following stored relationships can reduce repeated matching across tables when finding products bought together.
 
-| Element | Properties and constraints |
+```mermaid
+flowchart LR
+    Order["Order<br/>order_id (unique)"]
+    Product["Product<br/>product_id (unique)<br/>name"]
+    Category["Category<br/>name (unique)"]
+
+    Order -->|"CONTAINS<br/>quantity"| Product
+    Product -->|"IN_CATEGORY"| Category
+```
+
+| Rule | Description |
 |---|---|
-| `(:Order)` | `order_id` is a unique integer. Only paid, non-cancelled orders are synchronized. |
-| `(:Product)` | `product_id` is a unique integer; `name` is copied from MySQL. |
-| `(:Category)` | `name` is unique and copied from MySQL. |
-| `(:Order)-[:CONTAINS]->(:Product)` | `quantity` is the sum of quantities for all SKUs of that product in that order; one edge exists per order/product pair. |
-| `(:Product)-[:IN_CATEGORY]->(:Category)` | One current primary-category relationship per product. |
+| Orders | Only paid, non-cancelled orders are included. |
+| Products | All SKUs of the same product share one node. Each product belongs to one category. |
+| Quantities | `quantity` totals the product's units across its SKUs in that order. Each order/product pair has one `CONTAINS` relationship. |
 
-The schema creates uniqueness constraints for `Order.order_id`, `Product.product_id`, and `Category.name`. A `SyncMetadata` node records the last successful run and snapshot counts.
-
-`sync_purchase_graph()` reads `product_catalog` and `purchased_order_products` using the same repeatable-read MySQL snapshot. It merges nodes and relationships by their business IDs, replaces category links when needed, removes stale relationships and nodes, and commits the write and cleanup as one Neo4j transaction. Repeating the same snapshot is idempotent.
-
-Q12 uses bounded relationship traversal to identify products co-purchased with headphones, avoiding repeated relational joins. Performance depends on the size of the traversed neighborhood. Detailed query results and execution plans are presented in Q12.
+The model is implemented in Neo4j using product and purchase data synchronized from MySQL.
 
 ## Part 2. Fetching Data
 
