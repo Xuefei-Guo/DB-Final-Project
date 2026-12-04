@@ -172,11 +172,11 @@ A MySQL unique constraint permits at most one active cart per user. The applicat
 
 ### 1.5 Denormalization
 
-We denormalize the cart item count by storing `SUM(cart_items.quantity)` in `carts.item_count`, so it can be read directly.
+We denormalize the total number of units in each cart by storing `SUM(cart_items.quantity)` in `carts.item_count`, so it can be read directly.
 
 - Read: The count can be read without summing item quantities each time. The subtotal still requires prices and quantities.
 - Write: Changes to cart items also require recalculating and saving the count, adding work to writes.
-- Consistency: Missed updates can leave the stored count incorrect. Lock the cart and update its items and count in one transaction. If they disagree, recalculate the count from the items; empty carts use zero.
+- Consistency: Lock the cart, update its items, recalculate the total quantity, and save `item_count` in the same transaction.
 - Storage: Each cart stores one extra `BIGINT`, duplicating a value that can be calculated from its items.
 
 ### 1.6 Data Flow
