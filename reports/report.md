@@ -17,9 +17,9 @@ A stock keeping unit (SKU) is a specific sellable product variant, such as a blu
 | Returns, refunds, and exchanges | Relational | MySQL | Returns must link to purchased items and track refund or exchange outcomes. MySQL supports these relationships with foreign keys and transactions. |
 | Category-specific product attributes | Document | MongoDB | MongoDB supports category-specific attributes while enforcing required fields through JSON Schema validation. |
 | Variant specifications | Document | MongoDB | Embedded variants enable single-document retrieval, while shared variant_id values link specifications to MySQL prices and stock. |
-| User behavior events (views, clicks, searches, cart actions) | Document | MongoDB | Flexible event documents, compound indexes, and batch inserts support diverse event types and high-volume writes.|
+| User behavior events (views, clicks, searches, cart actions) | Document | MongoDB | Flexible documents handle different event fields. Batch inserts support data loading, while compound indexes support event queries.|
 | Per-device login sessions | Key-value | Redis | Fast key-based access and automatic TTL expiration support short-lived device sessions. |
-| Recent-view query results | Key-value | Redis | A five-minute cache reduces repeated MongoDB queries for recent-view results. |
+| Recent-view query results | Key-value | Redis | Redis caches the small per-user list by key, reducing repeated MongoDB queries. A five-minute TTL controls how long cached results are retained. |
 | Co-purchase relationships | Graph | Neo4j | Direct product-order relationships enable bounded co-purchase traversal without repeated relational joins. |
 
 ### 1.2 Relational Schema and ERD
