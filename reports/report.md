@@ -306,33 +306,64 @@ The compound index selects fashion products in `product_id` order, so no separat
 
 ### Q2. Sarah's Five Most Recently Viewed Products in the Past Six Months
 
-Database(s): MySQL, Redis, and MongoDB.
+Databases: MySQL, Redis, and MongoDB. Code: `queries/q02.py`.
 
-The application first finds Sarah's `user_id` in MySQL with `SELECT user_id FROM users WHERE name = 'Sarah'`. It then checks `recent_views:{user_id}` in Redis. A hit returns the cached JSON list. On a miss, `recent_views(db, user_id)` matches VIEW events within the past six calendar months, groups by product to retain the latest view, sorts by timestamp descending and product ID ascending, limits to five, and looks up product names in MongoDB's `catalog`. The application converts IDs and times to the shared JSON format and stores the result with `SET ... EX 300`. An empty list is cached as a valid result.
+Return Sarah's five most recently viewed distinct products within the past six calendar months. Sort by latest view time descending, then product ID ascending.
 
-The cross-store logic in `queries/q02.py` is summarized below. The module imports the Redis `client`, `get_sarah_user_id`, `recent_views`, and `format_utc` helpers used here:
+MySQL lookup:
+
+```sql
+SELECT user_id FROM users WHERE name = 'Sarah';
+```
+
+On a cache miss, `recent_views` uses Sarah's ID from MySQL and computes the UTC time bounds automatically. Its MongoDB aggregation is shown below:
 
 ```python
-user_id = get_sarah_user_id(mysql_connection)
+end_dt = datetime.now(timezone.utc)
+end_dt = end_dt.replace(microsecond=end_dt.microsecond // 1000 * 1000)
+start_dt = _subtract_six_calendar_months(end_dt)
+pipeline = [
+    {"$match": {
+        "user_id": Int64(user_id), "event_type": "VIEW",
+        "occurred_at": {"$gte": start_dt, "$lte": end_dt},
+    }},
+    {"$group": {
+        "_id": "$product_id", "last_viewed_at": {"$max": "$occurred_at"},
+    }},
+    {"$sort": {"last_viewed_at": -1, "_id": 1}},
+    {"$limit": 5},
+    {"$lookup": {
+        "from": "catalog", "localField": "_id",
+        "foreignField": "product_id", "as": "product_info",
+    }},
+    {"$unwind": "$product_info"},
+    {"$project": {
+        "_id": 0, "product_id": "$_id", "name": "$product_info.name",
+        "last_viewed_at": "$last_viewed_at",
+    }},
+]
+results = list(db.events.aggregate(pipeline))
+```
+
+Application code (excerpt): After the MySQL lookup, Redis is checked before MongoDB. Results, including empty lists, are cached for five minutes. `format_utc` formats timestamps for JSON.
+
+```python
+user_id = get_sarah_user_id(connection)
 key = f"recent_views:{user_id}"
 cached = client.get(key)
 if cached is not None:
     return json.loads(cached)["items"]
 
-mongo_items = recent_views(mongo_db, user_id)
 items = [
-    {
-        "product_id": str(item["product_id"]),
-        "name": item["name"],
-        "last_viewed_at": format_utc(item["last_viewed_at"]),
-    }
-    for item in mongo_items
+    {"product_id": str(item["product_id"]), "name": item["name"],
+     "last_viewed_at": format_utc(item["last_viewed_at"])}
+    for item in recent_views(db, user_id)
 ]
 client.set(key, json.dumps({"items": items}), ex=300)
 return items
 ```
 
-Results from the full-data run:
+Results: Five distinct products, ordered by their latest qualifying view. All five rows are shown below.
 
 | Product ID | Product | Last viewed at (UTC) |
 |---:|---|---|
@@ -342,9 +373,21 @@ Results from the full-data run:
 | 4 | Headphone Case 4 | 2026-11-12T04:20:05.222Z |
 | 3 | Ceramic Vase 3 | 2026-11-11T11:46:49.878Z |
 
-Each row is a distinct product, ordered by its most recent qualifying view. The full cross-store cache-miss runtimes were 0.009909, 0.005777, and 0.006782 seconds; the median was 0.006782 seconds. The runner clears Sarah's cache before each timed run, so all three runs use the same miss condition. These timings include the MySQL Sarah lookup, Redis read and write, MongoDB aggregation, and Python result conversion; connection setup and plan collection are outside the timed section.
+Runtime (seconds), runs 1-3: 0.009909, 0.005777, 0.006782; median: 0.006782.
 
-Execution plans: MySQL filters Sarah by name with a table scan (estimated 10,001 user rows). MongoDB uses `IXSCAN idx_events_user_type_time` for `user_id`, `event_type`, and the six-month `occurred_at` range, followed by FETCH/GROUP, sort/limit, and a catalog lookup. Redis does not provide a query execution plan.
+Before each timed run, Sarah's Redis cache is cleared to measure the full query path without cached results. Timings include the MySQL lookup, Redis reads and writes, MongoDB aggregation, and Python processing.
+
+Execution plans (condensed):
+
+```text
+MySQL: Table scan on users (name = 'Sarah')
+MongoDB:
+  IXSCAN idx_events_user_type_time (user_id, event_type, occurred_at)
+  FETCH -> GROUP -> SORT/LIMIT -> LOOKUP catalog
+Redis: No execution plan
+```
+
+MongoDB uses the user/type/time index to narrow the view events, then groups and ranks products and retrieves their names from the catalog.
 
 ### Q3. Product Variants with Fewer than Five Units in Stock
 
