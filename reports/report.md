@@ -275,9 +275,9 @@ Each query is timed three times, including execution, result fetching, and Pytho
 
 ### Q1. Fashion Products and Attributes
 
-Database(s): MongoDB.
+Database: MongoDB. Code: `queries/q01.py`.
 
-Code: `queries/q01.py`.
+Return all fashion products with their material and variant details, ordered by `product_id`. Python formats each variant as its ID, color, and size.
 
 ```javascript
 db.catalog.find(
@@ -286,9 +286,7 @@ db.catalog.find(
 ).sort({ product_id: 1 })
 ```
 
-The filter selects fashion products, and the projection returns each one's ID, name, material, and complete `variants` array. Since stock is never consulted, out-of-stock variants are included, as the question requires. Python then trims each variant to its ID, color, and size, and the rows come back sorted by `product_id`.
-
-Results: the query returns 1,250 fashion products with 7,500 variants in total. Every product has six, one for each pairing of blue, aqua-blue, or black with size M or L. None is missing a material, color, or size. A separate count of the fashion documents and their variants arrived at the same two totals. The first product is shown below.
+Results: 1,250 fashion products with 7,500 variants. One sample product and its six variants are shown below.
 
 | Product ID | Name | Material | Variants (ID, color, size) |
 |---|---|---|---|
@@ -304,7 +302,7 @@ PROJECTION_DEFAULT
     IXSCAN idx_catalog_category_product   (category_name = "fashion")
 ```
 
-Because the index already orders fashion products by `product_id`, MongoDB skips a separate sort and fetches only those 1,250 of the 5,000 catalog documents.
+The compound index selects fashion products in `product_id` order, so no separate sort is needed. `FETCH` reads the material and variant data from the matching documents.
 
 ### Q2. Sarah's Five Most Recently Viewed Products in the Past Six Months
 
