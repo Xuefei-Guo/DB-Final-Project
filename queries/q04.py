@@ -1,10 +1,8 @@
-# Parameters: None
-
 def q04(db, product_variants_by_ids_fn, *, explain=False):
     """
     Q4: In-stock apparel matching target specifications (blue, aqua-blue, or size L).
-    Queries MongoDB for matching variant candidates, then calls A's product_variants_by_ids
-    to verify stock_qty > 0 on the exact same product_id and variant_id.
+    Query MongoDB for matching variants, then use the supplied MySQL lookup
+    to verify stock_qty > 0 for the same product_id and variant_id.
     """
     pipeline = [
         {"$match": {"category_name": "fashion"}},

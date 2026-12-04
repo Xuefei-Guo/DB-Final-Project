@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 def sync_products(db, mysql_products, new_product_specs=None):
     """
-    Sync product_id, name, and category_name from A's product_catalog.
+    Sync product_id, name, and category_name from the MySQL product_catalog interface.
     New products and category changes require complete attributes and variants.
     Supplied specifications also update products whose category is unchanged.
     """
@@ -72,7 +72,7 @@ def _validate_unique_variants(variants):
 
 def write_variant_specs(db, product_id, variants_input, mysql_variants):
     """
-    Verify variant IDs match A's product_variants_by_ids(product_ids) and update variant specs.
+    Verify variant IDs match the supplied MySQL variants and update their specifications.
     """
     pid = Int64(product_id)
     mysql_vids = {int(v["variant_id"]) for v in mysql_variants if int(v["product_id"]) == int(pid)}
@@ -99,8 +99,8 @@ def write_variant_specs(db, product_id, variants_input, mysql_variants):
 
 def record_event(db, event_doc, invalidate_recent_views_fn=None):
     """
-    Idempotent event logging using pre-generated _id.
-    Triggers C's invalidate_recent_views(user_id) after a new VIEW event is saved.
+    Insert an event once when retries reuse the same _id.
+    Invalidate recent views after a new VIEW event is saved.
     """
     doc = dict(event_doc)
     event_id = ObjectId(doc.get("_id"))

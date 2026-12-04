@@ -1,4 +1,4 @@
-"""Resolve the fixed user named in the assignment's queries."""
+"""Resolve Sarah's user ID for shared queries."""
 
 
 SARAH_SQL = "SELECT user_id FROM users WHERE name = 'Sarah';"

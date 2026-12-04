@@ -3,7 +3,7 @@
 CREATE DATABASE IF NOT EXISTS shop
     CHARACTER SET utf8mb4;
 
--- Select the database for the table definitions added in later steps.
+-- Select the database for the table definitions.
 USE shop;
 
 -- MySQL generates independent primary keys for business inserts.

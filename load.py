@@ -39,7 +39,7 @@ def load_databases(data_dir=DATA_DIR):
         mongo_db = mongo_client[os.getenv("MONGO_DATABASE", "shop_catalog")]
         if not os.environ.get("MYSQL_DATABASE", "").strip():
             raise ValueError("MYSQL_DATABASE must be set in .env.")
-        # Check the server, not an old database or table: first-time loads are valid.
+        # Check MySQL server connectivity without requiring the database to exist.
         with pymysql.connect(
             host=os.environ["MYSQL_HOST"], port=int(os.environ["MYSQL_PORT"]),
             user=os.environ["MYSQL_USER"], password=os.environ["MYSQL_PASSWORD"],
@@ -56,7 +56,7 @@ def load_databases(data_dir=DATA_DIR):
         print("Checking the incoming data batch...", flush=True)
         validate_dataset(data_dir, manifest)
 
-        # No old-data existence checks: reset directly after validating the inputs.
+        # Reset the configured databases after validating the batch.
         print("Recreating MySQL and loading CSV files...", flush=True)
         mysql_counts = load_mysql(data_dir / "mysql")
         print("Recreating MongoDB and loading JSONL files...", flush=True)

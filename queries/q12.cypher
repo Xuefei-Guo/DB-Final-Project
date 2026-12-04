@@ -1,6 +1,5 @@
 
 // Q12: Top 3 products co-purchased with headphones
-// Parameters: None
 // Returns: product_id, name, order_count
 
 MATCH (headphone:Product)-[:IN_CATEGORY]->(category:Category)

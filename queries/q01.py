@@ -1,5 +1,3 @@
-# Parameters: None
-
 def q01(db, *, explain=False):
     """
     Q1: Apparel specifications.

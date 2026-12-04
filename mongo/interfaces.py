@@ -17,7 +17,7 @@ def _subtract_six_calendar_months(dt):
 
 def recent_views(db, user_id, *, explain=False):
     """
-    Read-only interface for C (Q2 cache miss fallback).
+    Read-only fallback for a Q2 cache miss.
     Returns up to 5 distinct products viewed within the past 6 calendar months.
     """
     end_dt = datetime.now(timezone.utc)

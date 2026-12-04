@@ -36,8 +36,8 @@ def format_utc(value):
 def q02(db, connection):
     """Resolve Sarah automatically and return recent views using Redis cache-aside.
 
-    db and connection are MongoDB and MySQL dependencies, not business inputs.
-    The caller owns both connections. Cached results can be up to five minutes old.
+    The caller owns the supplied MongoDB and MySQL connections.
+    Cached results can be up to five minutes old.
     """
     user_id = get_sarah_user_id(connection)
     key = f"recent_views:{user_id}"

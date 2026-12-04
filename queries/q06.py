@@ -7,7 +7,7 @@ from queries.context import get_sarah_user_id
 def q06(db, connection, *, explain=False):
     """
     Q6: Search term frequency and UTC time-of-day distribution
-    for Sarah over the last 30 UTC days. Only database dependencies are passed.
+    for Sarah over the last 30 UTC days.
     """
     user_id = get_sarah_user_id(connection)
     end_dt = datetime.now(timezone.utc)

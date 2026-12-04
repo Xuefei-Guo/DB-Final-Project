@@ -111,7 +111,7 @@ def generate_dataset(seed=42, output_dir=OUTPUT_DIR):
             user_id = 1
             placed_at = generated_at - timedelta(days=(350, 260, 170, 80, 25, 12, 3, 1)[order_id - 1], hours=1)
         else:
-            # Leave 100 registered users without orders for Q13.
+            # Reserve user IDs 9901-10000 for users without orders.
             user_id = rng.randint(2, 9900)
             earliest = users[user_id]["created_at"] + timedelta(hours=1)
             placed_at = earliest + timedelta(seconds=rng.randrange(int((generated_at - earliest).total_seconds()) - 120))
@@ -137,7 +137,7 @@ def generate_dataset(seed=42, output_dir=OUTPUT_DIR):
         for variant in chosen:
             product = products[variant["product_id"]]
             quantity = rng.choices((1, 2, 3), weights=(80, 15, 5), k=1)[0]
-            # Purchase snapshots can differ from current prices and names.
+            # Apply a historical discount to some order-item prices.
             price = max(1, variant["unit_price_cents"] - (100 if order_id % 7 == 0 else 0))
             item = {"order_item_id": len(rows["order_items"]) + 1, "order_id": order_id, "variant_id": variant["variant_id"], "quantity": quantity, "product_name_snapshot": product["name"], "unit_price_cents": price, "return_window_days": product["return_window_days"], "restocking_fee_cents": product["restocking_fee_cents"]}
             rows["order_items"].append(item)
@@ -172,7 +172,7 @@ def generate_dataset(seed=42, output_dir=OUTPUT_DIR):
                 alternatives = [v for v in product_variants[variants[item["variant_id"] - 1]["product_id"]] if v["variant_id"] != item["variant_id"]]
                 rows["return_exchanges"].append({"return_id": return_id, "exchange_variant_id": rng.choice(alternatives)["variant_id"], "shipped_at": completed_at if return_status == "COMPLETED" else None})
 
-    # Add active and abandoned carts, including empty carts and cross-device Sarah history.
+    # Add active and abandoned carts, including empty carts.
     for user_id in range(1, 10001):
         status = "ACTIVE" if user_id == 1 or rng.random() < 0.6 else "ABANDONED"
         cart_id = len(rows["carts"]) + 1
@@ -215,7 +215,7 @@ def write_events(output_dir, rng, generated_at, start_at, users, variants, carts
     """Write exactly 500,000 events and return counts relative to the data root.
 
     Inputs use integer IDs and aware UTC datetimes. Sarah is user 1; the supplied
-    catalog needs eight products and Sarah needs a nonempty active cart.
+    catalog needs at least eight products and Sarah needs a nonempty active cart.
     The caller supplies the batch's random generator and twelve-month start.
     """
     output_dir = Path(output_dir)
