@@ -16,7 +16,9 @@ A stock keeping unit (SKU) is a specific sellable product variant, such as a blu
 | Shipping choices, fees, and estimates | Relational | MySQL | Shipping options, fees, tax, and delivery estimates are structured and linked to orders, making relational tables suitable. |
 | Returns, refunds, and exchanges | Relational | MySQL | Returns must link to purchased items and track refund or exchange outcomes. MySQL supports these relationships with foreign keys and transactions. |
 
-TODO (Jingyi Xiang): Add MongoDB rows to this table for category-specific product attributes, variant specifications, and behavior events, with reasons.
+| Category-specific product attributes | Document | MongoDB | Fashion items need a `material`, headphones need battery life, connectivity, and weight, and ceramics need a type, care instructions, and dimensions. Each catalog document carries only the fields its category uses, so nothing is padded with empty columns, and a JSON Schema validator still enforces the required ones. |
+| Variant specifications | Document | MongoDB | A dress varies by color and size, a vase by its dimensions. Each variant is an object inside the product's `variants` array, which lets one read return a product together with all its variants. The `variant_id` ties each entry to the MySQL row holding that SKU's price and stock. |
+| User behavior events (views, clicks, searches, cart actions) | Document | MongoDB | Events are written once, arrive in large numbers, and carry different fields depending on their type (a product, a search term, or a cart and variant). A single `events` collection holds them all, supported by compound indexes, and `insert_many` loads them in batches. |
 
 TODO (Philia Juang): Add Redis rows to this table for device sessions and the recent-view cache, and a Neo4j row for co-purchase relationships, with reasons.
 
@@ -155,7 +157,15 @@ Category-specific attributes are stored in MongoDB, while each SKU's price and s
 
 A product can have several sellable variants, or SKUs. For example, blue/M and blue/L are different variants of the same dress. Each variant has its own row and `stock_qty` in `product_variants`. Shared `product_id` and `variant_id` values link MongoDB specifications, such as color and size, to that exact SKU.
 
-TODO (Jingyi Xiang): Compare at least two attribute-modeling approaches and justify the choice of MongoDB.
+Three ways to store attributes that differ by category were compared.
+
+| Approach | How it works | Problem |
+|---|---|---|
+| One wide MySQL table | One column per attribute across all categories | Most columns are NULL for any product. Every new category requires `ALTER TABLE`. The database cannot easily require different fields for each category. |
+| Entity-attribute-value (EAV) table in MySQL | Rows of `(product_id, attribute_name, value)` | Values lose their data types. Reading one product needs many rows, and a query such as "blue or size L" needs one self-join per condition. |
+| MongoDB document per product (chosen) | `attributes` object plus a `variants` array in one document | Prices and stock are not stored here, so MySQL must be queried as well. |
+
+We chose MongoDB because it lets each category keep exactly the fields it needs, and adding a category requires no schema migration. Flexibility does not mean looseness here: the `$jsonSchema` validator in `mongo/schema.py` still requires the right fields and types for fashion, headphones, and home decor. Reading a product with all its variants takes a single lookup, as Q1 shows. The trade-off is that price and stock remain in MySQL, so a question like Q4 has to combine both stores through the shared `product_id` and `variant_id` values.
 
 ### 1.4 Session Management
 
@@ -211,7 +221,9 @@ Latency: Cache hits avoid an extra MongoDB read and should be faster than cache 
 - Cross-database consistency: Copies of related data in different stores can become outdated or disagree. Use shared IDs to match records and define one source of truth for each data type: MySQL for stock, orders, and payment records, and MongoDB for descriptive product attributes. Refresh the Redis cache and Neo4j graph from their source data.
 - Payment security: Storing full card details would expose sensitive payment information. Store provider tokens, payment methods, amounts, approval times, and order references instead of full card numbers or CVV values. This project uses simulated provider tokens.
 
-TODO (Jingyi Xiang): Add challenges specific to the MongoDB design and their mitigations.
+- Product copies and variant drift: MongoDB keeps its own copy of each product's ID, name, and category, and its variant IDs must agree with MySQL. `sync_products` refreshes names and categories from MySQL, but refuses a new product, or a category change, unless complete attributes and variants come with it. `write_variant_specs` goes further and compares the supplied variant IDs against the MySQL variants, rejecting any mismatch. Duplicate variant IDs, or two variants of one product with identical attributes, are rejected as well.
+- Flexible schema versus data quality: Left alone, a document store will accept almost anything. To prevent that, the `$jsonSchema` validators on `catalog` and `events` require the right fields and types for every category and event type, and a malformed document is rejected at insert time.
+- Duplicate events and slow scans: A retry could easily save the same event twice, and without indexes every query would read all 500,000 events. `record_event` therefore upserts with `$setOnInsert` on a client-supplied `_id`, so a replayed event adds nothing. Compound indexes on the user, product, and time filters keep the queries from scanning the whole collection.
 
 TODO (Philia Juang): Add challenges specific to the Redis and Neo4j designs and their mitigations.
 
@@ -223,9 +235,33 @@ TODO (Philia Juang): Explain how Redis uses persistent source data and how expir
 
 ### 1.9 Behavior Tracking
 
-TODO (Jingyi Xiang): Explain when views, clicks, searches, and cart actions are captured. Show the event structure, shared IDs, UTC timestamps, duplicate-event handling, and how view duration is recorded.
+Every user action becomes one document in the MongoDB `events` collection. The application records a view when a product page opens and a click when the user clicks a product. A search is logged when it is submitted. Cart actions are written only after the MySQL cart update commits, so an event never describes a change that was rolled back.
 
-TODO (Jingyi Xiang): Explain why the storage and indexing design suits high-volume events. Connect the explanation to the implemented MongoDB collections, batch loading, and query indexes.
+| Field | Type | Used by |
+|---|---|---|
+| `_id` | ObjectId | All events. Retries reuse it. |
+| `user_id` | Int64 | All events, matches MySQL `users.user_id` |
+| `event_type` | `VIEW`, `CLICK`, `SEARCH`, `CART_ACTION` | All events |
+| `occurred_at` | UTC date | All events |
+| `device` | `tablet`, `laptop`, `phone`, `desktop` | All events |
+| `product_id` | Int64 | `VIEW` and `CLICK` (required), `CART_ACTION` |
+| `duration_ms` | Int32, at least 0 | `VIEW` |
+| `search_term` | string | `SEARCH` (required) |
+| `cart_id`, `variant_id`, `cart_action` | Int64, Int64, `ADD`, `SET_QUANTITY`, or `REMOVE` | `CART_ACTION` (all required) |
+
+A sample view: `{user_id: 1, event_type: "VIEW", occurred_at: 2026-07-04T15:26:10.513Z, device: "tablet", product_id: 1, duration_ms: 66101}`.
+
+- Shared IDs: the user, product, cart, and variant IDs are the same values used in MySQL, which is what lets an event be matched to a catalog entry, a user, or a cart.
+- UTC timestamps: `record_event` refuses a timestamp that has no time zone and converts the rest to UTC. The loader treats generated data the same way, so every time window, including the four periods in Q6, is measured in UTC.
+- Duplicates: each write is `update_one({_id}, {$setOnInsert: doc}, upsert=True)`. Replaying an `_id` therefore leaves a single document, and only the first insert of a `VIEW` clears that user's Redis recent-view cache. Search terms are trimmed and lowercased as they are stored.
+- View duration: a `VIEW` is first saved without a duration. When the user leaves the page, `update_view_duration` fills in `duration_ms`, accepting only an integer between 0 and 2^31 - 1 and only for an existing `VIEW` event.
+
+The dataset holds 500,000 events, made up of 300,072 views, 75,224 searches, 75,004 clicks, and 49,700 cart actions, and occupies about 66 MB of data plus 14 MB of indexes. Events are written once and never joined to one another, so a flat collection with one document per event is enough. Because the four types differ only in their optional fields, they can share a collection and a single set of indexes.
+
+- Batch loading: `mongo/load.py` streams the JSONL file and sends every 1,000 documents to `insert_many`. The collections, validators, and indexes exist before the first batch, so each document is validated on the way in and the indexes grow as data arrives.
+- `idx_events_user_type_time` covers `(user_id, event_type, occurred_at)` and serves Q2 and Q6. Both queries fix a user and an event type and then filter by time, so a single index range scan reaches exactly the events they need.
+- `idx_events_type_product` covers `(event_type, product_id)` and serves Q5. Counting one product's views needs only index entries, so no event document is read.
+- `idx_catalog_category_product` covers `(category_name, product_id)`. Q1 and Q4 read only fashion products, and this index returns them already in product order. A separate unique index on `product_id` guarantees one catalog document per product.
 
 ### 1.10 Graph Model
 
@@ -245,21 +281,44 @@ Each query is timed three times, including execution, result fetching, and Pytho
 
 Database(s): MongoDB.
 
-TODO (Jingyi Xiang): Insert the native query, and briefly explain its filters, grouping, and output.
+Code: `queries/q01.py`.
 
-TODO (Jingyi Xiang): Insert actual results and explain the result or statistical interpretation.
+```javascript
+db.catalog.find(
+  { category_name: "fashion" },
+  { _id: 0, product_id: 1, name: 1, "attributes.material": 1, variants: 1 }
+).sort({ product_id: 1 })
+```
 
-TODO (Jingyi Xiang): Record all three runtimes, their median, and the available execution plan(s).
+The filter selects fashion products, and the projection returns each one's ID, name, material, and complete `variants` array. Since stock is never consulted, out-of-stock variants are included, as the question requires. Python then trims each variant to its ID, color, and size, and the rows come back sorted by `product_id`.
+
+Results: the query returns 1,250 fashion products with 7,500 variants in total. Every product has six, one for each pairing of blue, aqua-blue, or black with size M or L. None is missing a material, color, or size. A separate count of the fashion documents and their variants arrived at the same two totals. The first product is shown below.
+
+| Product ID | Name | Material | Variants (ID, color, size) |
+|---|---|---|---|
+| 1 | Summer Dress 1 | polyester | (1, blue, M), (2, blue, L), (3, aqua-blue, M), (4, aqua-blue, L), (5, black, M), (6, black, L) |
+
+Runtime (seconds), runs 1-3: 0.018240, 0.015160, 0.012267; median: 0.015160.
+
+Execution plan (condensed):
+
+```text
+PROJECTION_DEFAULT
+  FETCH
+    IXSCAN idx_catalog_category_product   (category_name = "fashion")
+```
+
+Because the index already orders fashion products by `product_id`, MongoDB skips a separate sort and fetches only those 1,250 of the 5,000 catalog documents.
 
 ### Q2. Sarah's Five Most Recently Viewed Products in the Past Six Months
 
 Database(s): MySQL, Redis, and MongoDB.
 
-TODO (Philia Juang leads; Jingyi Xiang supplies the MongoDB query and plan): Insert the native query and cross-store result-combining code, and briefly explain its filters, grouping, and output.
+MongoDB part (`recent_views` in `mongo/interfaces.py`), which runs on a cache miss: `$match` selects the user's `VIEW` events from the past six calendar months. `$group` collapses them by `product_id`, keeping each product's latest view time. The products are then sorted by that time, newest first, cut to five by `$limit`, and given their names through a `$lookup` into `catalog`. Grouping before the limit is what guarantees five distinct products rather than five repeated views. TODO (Philia Juang): add the cross-store combining code.
 
 TODO (Philia Juang): Insert actual results and explain the result or statistical interpretation.
 
-TODO (Philia Juang leads; Jingyi Xiang supplies the MongoDB query and plan): Record all three runtimes, their median, and the available execution plan(s).
+MongoDB plan: events are read through `IXSCAN idx_events_user_type_time`, fetched, and then grouped. Runtimes with a cache miss on every run, in seconds: 0.014999, 0.011768, 0.010188; median: 0.011768. TODO (Philia Juang): add the MySQL and Redis parts.
 
 ### Q3. Product Variants with Fewer than Five Units in Stock
 
@@ -301,33 +360,146 @@ MySQL uses the stock index to find variants with fewer than five units in stock.
 
 Database(s): MongoDB and MySQL.
 
-TODO (Jingyi Xiang): Insert the native query and cross-store result-combining code, and briefly explain its filters, grouping, and output.
+Code: `queries/q04.py`.
 
-TODO (Jingyi Xiang): Insert actual results and explain the result or statistical interpretation.
+Step 1, MongoDB:
 
-TODO (Jingyi Xiang): Record all three runtimes, their median, and the available execution plan(s).
+```javascript
+db.catalog.aggregate([
+  { $match: { category_name: "fashion" } },
+  { $unwind: "$variants" },
+  { $match: { $or: [
+      { "variants.attributes.color": { $in: ["blue", "aqua-blue"] } },
+      { "variants.attributes.size_code": "L" } ] } },
+  { $project: { _id: 0, product_id: 1, variant_id: "$variants.variant_id", name: 1 } }
+])
+```
+
+Step 2, MySQL: `product_variants_by_ids` in `mysql/interfaces.py` loads the candidate products' variants along with their `stock_qty`. Python keeps only the `(product_id, variant_id)` pairs with stock above zero and returns each product once, as `product_id` and `name`, sorted by ID.
+
+Here "blue" covers both `blue` and `aqua-blue`, and "large" means size `L`; a variant qualifies if it satisfies either condition. Stock lives in MySQL, which is why the second step is needed. The check is made on the same variant that matched in MongoDB, so a product cannot qualify through one variant's color and another variant's stock.
+
+Results: MongoDB returns 6,250 candidate variants across 1,250 products. Five of each product's six variants qualify: blue and aqua-blue in both sizes, plus black in L, which matches by size. Only black M is left out. After the stock check, all 1,250 fashion products remain, so every one has at least one qualifying variant in stock. An independent join of the catalog against a direct MySQL query on `stock_qty > 0` produced the same product IDs.
+
+| Product ID | Name |
+|---|---|
+| 1 | Summer Dress 1 |
+| 5 | Summer Dress 5 |
+| 9 | Summer Dress 9 |
+
+The full list has 1,250 products.
+
+Runtime (seconds), runs 1-3: 0.102157, 0.087126, 0.073393; median: 0.087126. It includes the MongoDB aggregation, the MySQL lookup, and the Python combination.
+
+Execution plans (condensed):
+
+```text
+MongoDB: IXSCAN idx_catalog_category_product (category_name = "fashion") -> FETCH -> PROJECTION_SIMPLE
+         then $unwind, $match (color / size), $project run in the pipeline
+MySQL:   SELECT ... FROM product_variants WHERE product_id IN (1, 5, 9, ..., 4997)
+```
+
+The index restricts the first stage to fashion products. The color and size filter has to wait until after `$unwind`, since those fields sit inside the variants array. The MySQL plan is the `EXPLAIN` of the lookup by product ID.
 
 ### Q5. Product Page View Counts
 
 Database(s): MongoDB.
 
-TODO (Jingyi Xiang): Insert the native query, and briefly explain its filters, grouping, and output.
+Code: `queries/q05.py`.
 
-TODO (Jingyi Xiang): Insert actual results and explain the result or statistical interpretation.
+```javascript
+db.catalog.aggregate([
+  { $lookup: {
+      from: "events",
+      let: { pid: "$product_id" },
+      pipeline: [
+        { $match: { $expr: { $and: [ { $eq: ["$event_type", "VIEW"] },
+                                     { $eq: ["$product_id", "$$pid"] } ] } } },
+        { $count: "cnt" } ],
+      as: "view_stats" } },
+  { $project: { _id: 0, product_id: 1, name: 1,
+      view_count: { $ifNull: [ { $arrayElemAt: ["$view_stats.cnt", 0] }, 0 ] } } },
+  { $sort: { view_count: -1, product_id: 1 } }
+])
+```
 
-TODO (Jingyi Xiang): Record all three runtimes, their median, and the available execution plan(s).
+Starting from `catalog` guarantees that every product appears. For each one, the `$lookup` counts its `VIEW` events with no time limit, and `$ifNull` turns a missing count into 0. The output lists `product_id`, `name`, and `view_count`, ordered by views from highest to lowest and then by `product_id`.
+
+Results: all 5,000 products are returned, and their view counts add up to 300,072, exactly the number of `VIEW` events, so no view is lost or counted twice. Product 29, "Summer Dress 29", leads with 12,810 views, while the least viewed product has just 2. Every product has at least one view, so the zero-count case never occurs in this dataset. The distribution is strongly skewed: the average is only about 60 views per product, yet the top five each exceed 12,500. A separate tally of `VIEW` events by product in Python gave the same order and values.
+
+| Rank | Product ID | Name | Views |
+|---|---|---|---|
+| 1 | 29 | Summer Dress 29 | 12,810 |
+| 2 | 9 | Summer Dress 9 | 12,746 |
+| 3 | 21 | Summer Dress 21 | 12,711 |
+| 4 | 17 | Summer Dress 17 | 12,605 |
+| 5 | 25 | Summer Dress 25 | 12,554 |
+
+Runtime (seconds), runs 1-3: 0.667860, 0.725452, 0.616732; median: 0.667860. This is the slowest of the MongoDB queries, yet it stays well under the two-second target.
+
+Execution plans (condensed):
+
+```text
+catalog: PROJECTION_SIMPLE -> COLLSCAN (all 5,000 products)
+$lookup, once per product: GROUP -> COUNT_SCAN idx_events_type_product
+then $project, $sort
+```
+
+Since every product must be returned, scanning the whole catalog is unavoidable. For each product, the lookup counts entries in `idx_events_type_product` without opening a single event document. That work grows with both the number of products and the number of entries counted, which is why this query takes longer than the others.
 
 ### Q6. Sarah's Search Terms in the Past 30 Days by Frequency and Time of Day
 
 Database(s): MySQL and MongoDB.
 
-TODO (Jingyi Xiang): Use the four UTC periods: night 00:00-05:59, morning 06:00-11:59, afternoon 12:00-17:59, and evening 18:00-23:59.
+The four UTC periods are night 00:00-05:59, morning 06:00-11:59, afternoon 12:00-17:59, and evening 18:00-23:59.
 
-TODO (Jingyi Xiang): Insert the native query and cross-store result-combining code, and briefly explain its filters, grouping, and output.
+Code: `queries/q06.py` and `queries/context.py`.
 
-TODO (Jingyi Xiang): Insert actual results and explain the result or statistical interpretation.
+Step 1, MySQL finds Sarah's ID: `SELECT user_id FROM users WHERE name = 'Sarah';`
 
-TODO (Jingyi Xiang): Record all three runtimes, their median, and the available execution plan(s).
+Step 2, MongoDB (the user ID, `start`, and `end` come from step 1 and the current UTC time; `start` is `end` minus 30 days):
+
+```javascript
+db.events.aggregate([
+  { $match: { user_id: <sarah_id>, event_type: "SEARCH",
+              occurred_at: { $gte: start, $lte: end } } },
+  { $project: { normalized_term: { $toLower: { $trim: { input: "$search_term" } } },
+                utc_hour: { $hour: "$occurred_at" } } },
+  { $group: { _id: "$normalized_term",
+      total_count:     { $sum: 1 },
+      night_count:     { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",0]},  {$lt:["$utc_hour",6]}  ] }, 1, 0 ] } },
+      morning_count:   { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",6]},  {$lt:["$utc_hour",12]} ] }, 1, 0 ] } },
+      afternoon_count: { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",12]}, {$lt:["$utc_hour",18]} ] }, 1, 0 ] } },
+      evening_count:   { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",18]}, {$lt:["$utc_hour",24]} ] }, 1, 0 ] } } } },
+  { $project: { _id: 0, search_term: "$_id", total_count: 1, night_count: 1,
+                morning_count: 1, afternoon_count: 1, evening_count: 1 } },
+  { $sort: { total_count: -1, search_term: 1 } }
+])
+```
+
+The match keeps only Sarah's searches from the last 30 days. Terms are trimmed and lowercased, so the same phrase typed with different spacing or capitalization is counted together. Each search then falls into one of the four UTC periods according to its hour. The output has one row per term, giving its total and the four period counts, sorted by total and then by term.
+
+Results: Sarah has 13 search events in all, but only eight fall within the last 30 days, covering two terms. Each term was searched four times, once in every period. Recomputing the same table in Python from the raw events gave identical rows.
+
+| Search term | Total | Night | Morning | Afternoon | Evening |
+|---|---|---|---|---|---|
+| blue dress | 4 | 1 | 1 | 1 | 1 |
+| wireless headphones | 4 | 1 | 1 | 1 | 1 |
+
+The two terms tie on total, so alphabetical order decides which comes first. The other five searches are older than 30 days and are excluded. With only eight searches in the window, the table shows that the query works correctly more than it reveals a trend in Sarah's behavior.
+
+Runtime (seconds), runs 1-3: 0.006806, 0.005418, 0.005848; median: 0.005848. It includes the MySQL lookup of Sarah's ID and the MongoDB aggregation.
+
+Execution plans (condensed):
+
+```text
+MySQL:   Filter: users.name = 'Sarah' -> Table scan on users (estimated 9,987 rows)
+MongoDB: IXSCAN idx_events_user_type_time
+           user_id [1, 1], event_type ["SEARCH", "SEARCH"], occurred_at [start, end]
+         -> FETCH -> PROJECTION_DEFAULT -> GROUP, then $sort
+```
+
+MongoDB reads only Sarah's search events in the time range, using all three parts of the index. The MySQL step scans the users table because `users.name` has no index. With 10,000 users that is cheap, and its cost does not grow with the number of events.
 
 ### Q7. Active Carts, Last-used Devices, Item Counts, and Totals
 
