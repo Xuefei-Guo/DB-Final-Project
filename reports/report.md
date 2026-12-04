@@ -153,19 +153,14 @@ erDiagram
 
 ### 1.3 Varying Product Attributes and Variants
 
-Category-specific attributes are stored in MongoDB, while each SKU's price and stock are stored in MySQL.
-
-A product can have several sellable variants, or SKUs. For example, blue/M and blue/L are different variants of the same dress. Each variant has its own row and `stock_qty` in `product_variants`. Shared `product_id` and `variant_id` values link MongoDB specifications, such as color and size, to that exact SKU.
-
-Three ways to store attributes that differ by category were compared.
-
-| Approach | How it works | Problem |
+| Approach | How it works | Trade-offs |
 |---|---|---|
-| One wide MySQL table | One column per attribute across all categories | Most columns are NULL for any product. Every new category requires `ALTER TABLE`. The database cannot easily require different fields for each category. |
-| Entity-attribute-value (EAV) table in MySQL | Rows of `(product_id, attribute_name, value)` | Values lose their data types. Reading one product needs many rows, and a query such as "blue or size L" needs one self-join per condition. |
-| MongoDB document per product (chosen) | `attributes` object plus a `variants` array in one document | Prices and stock are not stored here, so MySQL must be queried as well. |
+| One wide MySQL table | One column per attribute across all categories | Columns have defined data types, but many may be NULL. Adding new attributes may require `ALTER TABLE`. |
+| MongoDB document per product | `attributes` object plus a `variants` array in one document | Products can have different structures, and their variants can be read together. Required fields and types need explicit validation rules. |
 
-We chose MongoDB because it lets each category keep exactly the fields it needs, and adding a category requires no schema migration. Flexibility does not mean looseness here: the `$jsonSchema` validator in `mongo/schema.py` still requires the right fields and types for fashion, headphones, and home decor. Reading a product with all its variants takes a single lookup, as Q1 shows. The trade-off is that price and stock remain in MySQL, so a question like Q4 has to combine both stores through the shared `product_id` and `variant_id` values.
+We chose MongoDB because each category can have different attributes. A product and its variants are stored in one document. JSON Schema validation checks required fields and data types.
+
+MySQL stores each SKU’s price and stock in `product_variants`. For the same dress, blue/M and blue/L are separate SKUs with their own stock. Shared `product_id` and `variant_id` values connect MongoDB specifications to the matching MySQL records.
 
 ### 1.4 Session Management
 
