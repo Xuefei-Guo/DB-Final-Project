@@ -427,11 +427,11 @@ MySQL uses the stock index to find variants with fewer than five units in stock.
 
 ### Q4. Fashion Products Available in Blue or Large
 
-Database(s): MongoDB and MySQL.
+Databases: MongoDB and MySQL. Code: `queries/q04.py`.
 
-Code: `queries/q04.py`.
+Return each fashion product once if it has an in-stock variant that is blue or large. In this implementation, blue includes `blue` and `aqua-blue`, and large means `L`. The matching variant must have `stock_qty > 0`. Results are sorted by product ID.
 
-Step 1, MongoDB:
+MongoDB finds candidate variants:
 
 ```javascript
 db.catalog.aggregate([
@@ -444,11 +444,41 @@ db.catalog.aggregate([
 ])
 ```
 
-Step 2, MySQL: `product_variants_by_ids` in `mysql/interfaces.py` loads the candidate products' variants along with their `stock_qty`. Python keeps only the `(product_id, variant_id)` pairs with stock above zero and returns each product once, as `product_id` and `name`, sorted by ID.
+MySQL stock query. Product IDs come from the MongoDB candidates and are bound as query parameters:
 
-Here "blue" covers both `blue` and `aqua-blue`, and "large" means size `L`; a variant qualifies if it satisfies either condition. Stock lives in MySQL, which is why the second step is needed. The check is made on the same variant that matched in MongoDB, so a product cannot qualify through one variant's color and another variant's stock.
+```python
+placeholders = ", ".join(["%s"] * len(product_ids))
+sql = f"""
+SELECT product_id, variant_id, sku, unit_price_cents, stock_qty
+FROM product_variants
+WHERE product_id IN ({placeholders})
+ORDER BY product_id, variant_id;
+"""
+```
 
-Results: MongoDB returns 6,250 candidate variants across 1,250 products. Five of each product's six variants qualify: blue and aqua-blue in both sizes, plus black in L, which matches by size. Only black M is left out. After the stock check, all 1,250 fashion products remain, so every one has at least one qualifying variant in stock. An independent join of the catalog against a direct MySQL query on `stock_qty > 0` produced the same product IDs.
+Python combines the results below. `pipeline` is the MongoDB query above; `product_variants_by_ids_fn` executes the MySQL stock query above.
+
+```python
+candidates = list(db.catalog.aggregate(pipeline))
+if not candidates:
+    return []
+candidate_product_ids = list({int(c["product_id"]) for c in candidates})
+mysql_variants = product_variants_by_ids_fn(candidate_product_ids)
+in_stock_pairs = {
+    (int(mv["product_id"]), int(mv["variant_id"]))
+    for mv in mysql_variants
+    if int(mv.get("stock_qty", 0)) > 0
+}
+matched_products = {}
+for c in candidates:
+    pid = int(c["product_id"])
+    vid = int(c["variant_id"])
+    if (pid, vid) in in_stock_pairs and pid not in matched_products:
+        matched_products[pid] = {"product_id": pid, "name": c["name"]}
+return sorted(matched_products.values(), key=lambda x: x["product_id"])
+```
+
+Results: MongoDB finds 6,250 candidate variants; the stock check returns 1,250 distinct products. Only the first three products are shown below.
 
 | Product ID | Name |
 |---|---|
@@ -456,19 +486,22 @@ Results: MongoDB returns 6,250 candidate variants across 1,250 products. Five of
 | 5 | Summer Dress 5 |
 | 9 | Summer Dress 9 |
 
-The full list has 1,250 products.
+Runtime (seconds), runs 1-3: 0.102157, 0.087126, 0.073393; median: 0.087126.
 
-Runtime (seconds), runs 1-3: 0.102157, 0.087126, 0.073393; median: 0.087126. It includes the MongoDB aggregation, the MySQL lookup, and the Python combination.
+Timings include the MongoDB aggregation, MySQL stock query, and Python result combination.
 
 Execution plans (condensed):
 
 ```text
-MongoDB: IXSCAN idx_catalog_category_product (category_name = "fashion") -> FETCH -> PROJECTION_SIMPLE
-         then $unwind, $match (color / size), $project run in the pipeline
-MySQL:   SELECT ... FROM product_variants WHERE product_id IN (1, 5, 9, ..., 4997)
+MongoDB:
+  IXSCAN idx_catalog_category_product -> FETCH -> PROJECTION_SIMPLE
+  $unwind -> $match (color or size) -> $project
+MySQL:
+  Index range scan using idx_product_variants_product_variant
+  Condition: product_id IN (candidate product IDs)
 ```
 
-The index restricts the first stage to fashion products. The color and size filter has to wait until after `$unwind`, since those fields sit inside the variants array. The MySQL plan is the `EXPLAIN` of the lookup by product ID.
+MongoDB first narrows the catalog to fashion products, then expands and filters individual variants. MySQL uses the product-ID index to retrieve inventory for the candidates.
 
 ### Q5. Product Page View Counts
 
