@@ -970,13 +970,15 @@ Implemented the MySQL schema, interfaces, transactions and loader. Added the fin
 
 ## Sources and AI Use
 
-OpenAI ChatGPT was used to write the data-generation script (`generator/generate.py`) for the synthetic dataset.
+PCI Security Standards Council. [PCI DSS Tokenization Guidelines](https://www.pcisecuritystandards.org/documents/Tokenization_Guidelines_Info_Supplement.pdf).
+The guide explains how tokens replace card numbers. We use simulated provider tokens and store no full card numbers or CVV.
 
-PCI Security Standards Council. [PCI DSS Tokenization Guidelines](https://www.pcisecuritystandards.org/documents/Tokenization_Guidelines_Info_Supplement.pdf): tokenization replaces card numbers with tokens but does not remove PCI DSS obligations.
-We store simulated provider tokens, never full card numbers or CVV; this project does not claim PCI DSS compliance.
+OpenAI ChatGPT was used to write the data-generation script (`generator/generate.py`) and data-loading scripts (`load.py` and the database loaders).
 
-OpenAI ChatGPT recommended best-effort Redis invalidation after MongoDB VIEW writes. We adopted it: log Redis errors, propagate others, and let the five-minute TTL bound staleness.
+OpenAI ChatGPT suggested row locks, stock checks, and commit/rollback handling for MySQL transactions. We adapted these suggestions in `mysql/transactions/` so related updates commit together and failures roll back.
 
-OpenAI ChatGPT recommended refreshing Neo4j from one repeatable-read MySQL snapshot in a single transaction. We adopted this to prevent mixed snapshots and partial updates.
+OpenAI ChatGPT recommended deleting the recent-view cache after new VIEW events are saved in MongoDB. We adopted this: if deletion fails, we log the Redis error and let the cache expire within five minutes.
 
-OpenAI ChatGPT helped plan a cross-device cart test by suggesting that we compare Sarah’s laptop and tablet sessions. We adopted this check and confirmed that both sessions resolve to cart 100001.
+OpenAI ChatGPT recommended reading one repeatable-read MySQL snapshot, then updating the graph in a single Neo4j transaction. We adopted this to prevent mixed snapshots and partial graph updates.
+
+OpenAI ChatGPT helped plan a cross-device cart test by suggesting that we compare Sarah’s laptop and tablet sessions. We adopted this check and confirmed that both sessions access the same cart.
