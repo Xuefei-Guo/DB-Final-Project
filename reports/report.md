@@ -863,9 +863,9 @@ MySQL reports that the single summary row was fetched before execution. This pla
 
 ### Q12. Top Three Products Co-purchased with Headphones
 
-Database(s): Neo4j.
+Database: Neo4j. Code: `queries/q12.cypher`.
 
-Code: `queries/q12.cypher`.
+Find the three products most often purchased with a different product in the `headphones` category. Count each order once per candidate product, regardless of quantity. Candidates may come from any category. Sort by order count descending, then product ID ascending.
 
 ```cypher
 MATCH (headphone:Product)-[:IN_CATEGORY]->(category:Category)
@@ -882,9 +882,7 @@ ORDER BY order_count DESC, product_id ASC
 LIMIT 3;
 ```
 
-The query starts from products in the `headphones` category, follows `CONTAINS` edges to their orders, and follows the same orders to candidate products. It excludes the same headphone product and counts each order once per candidate, even if multiple paths connect that candidate to headphones in one order. Other headphone products are valid candidates. The final ordering uses order count descending and product ID ascending for ties.
-
-Results from the full-data run:
+Results: All three returned products are shown below.
 
 | Rank | Product ID | Product | Orders with a headphones product |
 |---:|---:|---|---:|
@@ -892,9 +890,24 @@ Results from the full-data run:
 | 2 | 85 | Summer Dress 85 | 1,034 |
 | 3 | 81 | Summer Dress 81 | 991 |
 
-The full-data runtimes were 0.197382, 0.282965, and 0.193564 seconds; the median was 0.197382 seconds, below the two-second target.
+Runtime (seconds), runs 1-3: 0.197382, 0.282965, 0.193564; median: 0.197382.
 
-The Neo4j `EXPLAIN` plan begins with a unique index seek on `Category.name = 'headphones'`, expands through `IN_CATEGORY` and `CONTAINS` relationships, filters out the identical headphone product, aggregates with `COUNT(DISTINCT o)`, then applies a top-three operation. The plan's row counts are optimizer estimates, not measured result counts.
+Execution plan (condensed):
+
+```text
+ProduceResults
+  Top (order_count DESC, product_id ASC; LIMIT 3)
+    EagerAggregation (product_id, name; COUNT(DISTINCT o))
+      Filter (candidate.product_id <> headphone.product_id)
+        NodeHashJoin (o)
+          Expand(All) (candidate)<-[:CONTAINS]-(o)
+            NodeIndexScan Product.product_id
+          Expand(All) (headphone)<-[:CONTAINS]-(o)
+            Expand(All) (category)<-[:IN_CATEGORY]-(headphone)
+              NodeUniqueIndexSeek Category.name = 'headphones'
+```
+
+The two branches join on the order node. Neo4j then counts distinct orders per candidate and returns the top three products.
 
 ### Q13. Order Count and Days Since Last Purchase for Every User
 
@@ -961,7 +974,7 @@ Implemented the MySQL schema, interfaces, transactions and loader. Added the fin
 
 ## Sources and AI Use
 
-OpenAI GPT was used to write the data-generation script (`generator/generate.py`) for the synthetic dataset.
+OpenAI ChatGPT was used to write the data-generation script (`generator/generate.py`) for the synthetic dataset.
 
 PCI Security Standards Council. [PCI DSS Tokenization Guidelines](https://www.pcisecuritystandards.org/documents/Tokenization_Guidelines_Info_Supplement.pdf): tokenization replaces card numbers with tokens but does not remove PCI DSS obligations.
 We store simulated provider tokens, never full card numbers or CVV; this project does not claim PCI DSS compliance.
