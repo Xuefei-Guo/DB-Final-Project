@@ -164,11 +164,11 @@ MySQL stores each SKU’s price and stock in `product_variants`. For the same dr
 
 ### 1.4 Session Management
 
-Device sessions are stored in Redis, while persistent carts are stored in MySQL. A unique constraint ensures at most one active cart per user, allowing multiple devices to access the same cart through `user_id`.
+Device sessions are stored in Redis, while persistent carts are stored in MySQL. Sessions let the application recognize an authenticated user and their device during later operations.
 
-Each device receives a random session ID stored under `session:{session_id}`, containing `user_id`, `device`, `issued_at`, and `last_seen_at`. A Lua script atomically updates the last-seen timestamp and refreshes the 30-minute inactivity TTL. Logout deletes only the corresponding device session.
+Each session has a random ID. Redis stores its `user_id`, `device`, `issued_at`, and `last_seen_at` as JSON under `session:{session_id}`. Each valid session read atomically updates `last_seen_at` and resets the 30-minute inactivity TTL. Logout deletes only that session.
 
-Session expiry does not affect persistent carts. During integration testing, Sarah's laptop and tablet sessions both resolved to cart 100001, confirming cross-device cart persistence.
+A MySQL unique constraint permits at most one active cart per user. The application uses the session’s `user_id` to retrieve it. Session expiry does not delete the cart, so a new session for the same user can retrieve it later. Opening a cart creates one if needed and records the current device and access time.
 
 ### 1.5 Denormalization
 
