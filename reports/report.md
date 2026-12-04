@@ -216,14 +216,11 @@ Latency: Redis quickly returns sessions and cached views. Cache misses require a
 
 ### 1.7 Challenges and Payment Data Security
 
-- Concurrent purchases and partial writes: Two checkouts may compete for the same stock, and a failure could leave an incomplete order. Checkout locks the cart and product records, deducts stock only when enough remains, and commits stock, order items, payment, and cart status together. Any failure rolls back the operation.
-- Cross-database consistency: Copies of related data in different stores can become outdated or disagree. Use shared IDs to match records and define one source of truth for each data type: MySQL for stock, orders, and payment records, and MongoDB for descriptive product attributes. Refresh the Redis cache and Neo4j graph from their source data.
-- Payment security: Storing full card details would expose sensitive payment information. Store provider tokens, payment methods, amounts, approval times, and order references instead of full card numbers or CVV values. This project uses simulated provider tokens.
-- Product copies and variant drift: MongoDB keeps its own copy of each product's ID, name, and category, and its variant IDs must agree with MySQL. `sync_products` refreshes names and categories from MySQL, but refuses a new product, or a category change, unless complete attributes and variants come with it. `write_variant_specs` goes further and compares the supplied variant IDs against the MySQL variants, rejecting any mismatch. Duplicate variant IDs, or two variants of one product with identical attributes, are rejected as well.
-- Flexible schema versus data quality: Left alone, a document store will accept almost anything. To prevent that, the `$jsonSchema` validators on `catalog` and `events` require the right fields and types for every category and event type, and a malformed document is rejected at insert time.
-- Duplicate events and slow scans: A retry could easily save the same event twice, and without indexes every query would read all 500,000 events. `record_event` therefore upserts with `$setOnInsert` on a client-supplied `_id`, so a replayed event adds nothing. Compound indexes on the user, product, and time filters keep the queries from scanning the whole collection.
-- Redis availability and stale cache: Lost or expired sessions require reauthentication, but persistent carts remain in MySQL. Recent-view caches are rebuildable from MongoDB, with a five-minute TTL bounding staleness.
-- Graph freshness and failed sync: Neo4j synchronization uses a consistent MySQL snapshot and atomic graph updates. Failed transactions can be retried without leaving partial updates.
+- Concurrency and data integrity: Concurrent purchases may cause overselling, and failed operations may leave incomplete orders. Use MySQL transactions, row locks, and stock checks to prevent overselling and partial updates.
+- Cross-database consistency: Product and purchase data may differ across databases. Keep transactional data in MySQL and descriptive attributes in MongoDB, use the same IDs for matching records, and synchronize copied data.
+- Payment security: Storing full card details increases the risk of exposing payment data. Store payment-provider tokens and necessary payment records instead of full card numbers or CVV values. This project uses simulated tokens.
+- Document data quality: MongoDB documents may have missing fields, wrong types, or duplicate events. Use JSON Schema validation for fields and types, and reuse each event's unique ID on retries to prevent duplicates.
+- Persistence and stale cache: Redis sessions may be lost, and cached results may become outdated. Keep carts in MySQL, rebuild recent-view caches from MongoDB, and set a five-minute cache TTL.
 
 ### 1.8 In-memory Storage
 
