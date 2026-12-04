@@ -181,37 +181,38 @@ We denormalize the total number of units in each cart by storing `SUM(cart_items
 
 ### 1.6 Data Flow
 
-The Python application coordinates data flow across databases using shared identifiers. MySQL is the transactional source of truth.
+The application reads and writes data in all four databases. Related records keep the same IDs across the stores that use them: `user_id` for users, `product_id` for products, `variant_id` for variants, and `order_id` for orders. For example, a product uses the same `product_id` in MySQL, MongoDB, and Neo4j.
 
 ```mermaid
 flowchart LR
-    DATA["Shared generated data"]
-    APP["Python application"]
-    SQL[("MySQL<br/>users, carts, inventory, orders")]
-    MONGO[("MongoDB<br/>catalog and behavior events")]
-    REDIS[("Redis<br/>sessions and Q2 cache")]
-    NEO[("Neo4j<br/>purchase graph")]
+    SQL[("MySQL")]
+    APP["Application"]
+    MONGO[("MongoDB")]
+    REDIS[("Redis")]
+    NEO[("Neo4j")]
 
-    DATA -->|"CSV transaction data"| SQL
-    DATA -->|"JSONL catalog and events"| MONGO
-    DATA -->|"session user/device pairs"| REDIS
-    SQL -->|"catalog read"| APP
-    APP -->|"catalog names and categories"| MONGO
-    APP <-->|"cart reads and writes"| SQL
-    APP -->|"views, searches, clicks, cart events"| MONGO
-    APP <-->|"session lookup and refresh"| REDIS
-    MONGO -->|"Q2 recent views on cache miss"| APP
-    APP -->|"cache result or invalidate after VIEW"| REDIS
-    SQL -->|"consistent catalog and purchase snapshot"| APP
-    APP -->|"MERGE graph snapshot"| NEO
-    NEO -->|"Q12 co-purchase results"| APP
+    SQL -->|"Catalog, carts and purchases"| APP
+    APP -->|"Cart and order updates"| SQL
+    APP -->|"Catalog and user events"| MONGO
+    MONGO -->|"Attributes and behavior results"| APP
+    APP -->|"Session and cache writes"| REDIS
+    REDIS -->|"Sessions and cached views"| APP
+    APP -->|"Products and paid purchases"| NEO
+    NEO -->|"Co-purchase results"| APP
 ```
 
-- **Catalog and graph sync:** MongoDB receives product names and categories from MySQL. Neo4j synchronizes catalog data and paid, non-cancelled purchases from a consistent repeatable-read MySQL snapshot. Both copies are refreshed after data loads or source changes.
-- **Events and carts:** Behavior events are stored in MongoDB. Cart-action events follow successful MySQL commits, while newly inserted VIEW events invalidate the corresponding Redis cache.
-- **Sessions and Q2:** Redis sessions identify users for MySQL cart retrieval. Q2 retrieves cached results from Redis or rebuilds them from MongoDB with a five-minute TTL.
-- **Freshness and recovery:** MongoDB catalog copies and the Neo4j graph may lag MySQL until the next successful sync. Failed cache invalidation may leave recent-view results stale for up to five minutes. Failed graph synchronization can be retried without committing partial updates.
-- **Observed sync:** An idempotent full-data synchronization took 15.542 seconds, including snapshot retrieval, connection and schema checks, transactional graph writes, and stale-data cleanup. The resulting graph contained 5,000 products, 94,986 eligible orders, and 293,205 purchase edges.
+1. MySQL → Application: Read product names and categories, current SKU prices and stock, cart contents, and order records.
+2. Application → MySQL: Write or update cart items, stock, orders, payments, and return records.
+3. Application → MongoDB: Copy product IDs, names, and categories during an explicitly triggered sync. Record views, searches, clicks, and cart actions as events; cart actions are recorded only after the MySQL update commits.
+4. MongoDB → Application: Return product attributes, variant specifications, recent views, view counts, and search statistics.
+5. Application → Redis: Create, refresh, or delete sessions. Cache recent-view lists after a cache miss, and invalidate a user's cached list when a new view is recorded.
+6. Redis → Application: Return session records containing `user_id` and device information, or return cached recent-view lists. The application uses `user_id` to access the user's MySQL cart.
+7. Application → Neo4j: During an explicitly triggered sync, copy product IDs, names, and categories, plus paid, non-cancelled order IDs, purchased product IDs, and quantities, from one consistent MySQL snapshot. A failed graph update rolls back and can be retried.
+8. Neo4j → Application: Return co-purchased products with their `product_id`, `name`, and `order_count` (the number of matching orders).
+
+Freshness: MySQL changes are available after commit. MongoDB product copies and the Neo4j graph update after a successful sync. New views clear the Redis cache. If clearing fails, cached results expire within five minutes.
+
+Latency: Redis quickly returns sessions and cached views. Cache misses require a MongoDB query. Cross-database queries also need time to combine results. Queries aim to finish within two seconds; synchronization runs separately.
 
 ### 1.7 Challenges and Payment Data Security
 
