@@ -709,8 +709,6 @@ Order-item sample:
 | 3 | Wireless Headphones 34 | SKU-34-1 | 3 | 16,200 |
 | 1 | Summer Dress 1 | SKU-1-1 | 1 | 9,800 |
 
-Order 7 is cancelled and has no payment record, so its payment method is NULL.
-
 Runtime (seconds), runs 1-3: 0.001668, 0.001486, 0.001517; median: 0.001517.
 
 Execution plan (condensed):
@@ -756,8 +754,6 @@ Results: all 3 return records are shown.
 | 3 | Summer Dress 69 (SKU-69-2) | 1 | EXCHANGE | REQUESTED | NULL | 0 |
 | 2 | Summer Dress 73 (SKU-73-5) | 1 | EXCHANGE | COMPLETED | NULL | 0 |
 | 1 | Wireless Headphones 2 (SKU-2-1) | 1 | REFUND | COMPLETED | 29,700 | 500 |
-
-One exchange is requested, one exchange is completed, and one refund is completed. The completed refund pays back 29,700 cents after a 500-cent restocking fee. Exchange requests have `NULL` refund amounts.
 
 Runtime (seconds), runs 1-3: 0.020975, 0.015546, 0.013466; median: 0.015546.
 
