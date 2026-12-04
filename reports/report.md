@@ -550,57 +550,79 @@ The recorded plan scans the catalog, counts matching `VIEW` events for each prod
 
 ### Q6. Sarah's Search Terms in the Past 30 Days by Frequency and Time of Day
 
-Database(s): MySQL and MongoDB.
+Databases: MySQL and MongoDB. Code: `queries/q06.py`.
 
-The four UTC periods are night 00:00-05:59, morning 06:00-11:59, afternoon 12:00-17:59, and evening 18:00-23:59.
+Count Sarah's searches over the past 30 days by search term and time of day. Sort by total count descending, then search term ascending.
 
-Code: `queries/q06.py` and `queries/context.py`.
+MySQL user query:
 
-Step 1, MySQL finds Sarah's ID: `SELECT user_id FROM users WHERE name = 'Sarah';`
-
-Step 2, MongoDB (the user ID, `start`, and `end` come from step 1 and the current UTC time; `start` is `end` minus 30 days):
-
-```javascript
-db.events.aggregate([
-  { $match: { user_id: <sarah_id>, event_type: "SEARCH",
-              occurred_at: { $gte: start, $lte: end } } },
-  { $project: { normalized_term: { $toLower: { $trim: { input: "$search_term" } } },
-                utc_hour: { $hour: "$occurred_at" } } },
-  { $group: { _id: "$normalized_term",
-      total_count:     { $sum: 1 },
-      night_count:     { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",0]},  {$lt:["$utc_hour",6]}  ] }, 1, 0 ] } },
-      morning_count:   { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",6]},  {$lt:["$utc_hour",12]} ] }, 1, 0 ] } },
-      afternoon_count: { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",12]}, {$lt:["$utc_hour",18]} ] }, 1, 0 ] } },
-      evening_count:   { $sum: { $cond: [ { $and: [ {$gte:["$utc_hour",18]}, {$lt:["$utc_hour",24]} ] }, 1, 0 ] } } } },
-  { $project: { _id: 0, search_term: "$_id", total_count: 1, night_count: 1,
-                morning_count: 1, afternoon_count: 1, evening_count: 1 } },
-  { $sort: { total_count: -1, search_term: 1 } }
-])
+```sql
+SELECT user_id FROM users WHERE name = 'Sarah';
 ```
 
-The match keeps only Sarah's searches from the last 30 days. Terms are trimmed and lowercased, so the same phrase typed with different spacing or capitalization is counted together. Each search then falls into one of the four UTC periods according to its hour. The output has one row per term, giving its total and the four period counts, sorted by total and then by term.
+The Python/PyMongo excerpt retrieves Sarah's ID and calculates the UTC time window automatically:
 
-Results: Sarah has 13 search events in all, but only eight fall within the last 30 days, covering two terms. Each term was searched four times, once in every period. Recomputing the same table in Python from the raw events gave identical rows.
+```python
+user_id = get_sarah_user_id(connection)
+end_dt = datetime.now(timezone.utc)
+end_dt = end_dt.replace(microsecond=end_dt.microsecond // 1000 * 1000)
+start_dt = end_dt - timedelta(days=30)
+pipeline = [
+    {"$match": {
+        "user_id": Int64(user_id), "event_type": "SEARCH",
+        "occurred_at": {"$gte": start_dt, "$lte": end_dt},
+    }},
+    {"$project": {
+        "normalized_term": {"$toLower": {"$trim": {"input": "$search_term"}}},
+        "utc_hour": {"$hour": "$occurred_at"},
+    }},
+    {"$group": {
+        "_id": "$normalized_term", "total_count": {"$sum": 1},
+        "night_count": {"$sum": {"$cond": [
+            {"$and": [{"$gte": ["$utc_hour", 0]}, {"$lt": ["$utc_hour", 6]}]},
+            1, 0]}},
+        "morning_count": {"$sum": {"$cond": [
+            {"$and": [{"$gte": ["$utc_hour", 6]}, {"$lt": ["$utc_hour", 12]}]},
+            1, 0]}},
+        "afternoon_count": {"$sum": {"$cond": [
+            {"$and": [{"$gte": ["$utc_hour", 12]}, {"$lt": ["$utc_hour", 18]}]},
+            1, 0]}},
+        "evening_count": {"$sum": {"$cond": [
+            {"$and": [{"$gte": ["$utc_hour", 18]}, {"$lt": ["$utc_hour", 24]}]},
+            1, 0]}},
+    }},
+    {"$project": {
+        "_id": 0, "search_term": "$_id", "total_count": 1,
+        "night_count": 1, "morning_count": 1,
+        "afternoon_count": 1, "evening_count": 1,
+    }},
+    {"$sort": {"total_count": -1, "search_term": 1}},
+]
+return list(db.events.aggregate(pipeline))
+```
+
+Results: 8 searches across 2 search terms. Both rows are shown below.
 
 | Search term | Total | Night | Morning | Afternoon | Evening |
 |---|---|---|---|---|---|
 | blue dress | 4 | 1 | 1 | 1 | 1 |
 | wireless headphones | 4 | 1 | 1 | 1 | 1 |
 
-The two terms tie on total, so alphabetical order decides which comes first. The other five searches are older than 30 days and are excluded. With only eight searches in the window, the table shows that the query works correctly more than it reveals a trend in Sarah's behavior.
+Runtime (seconds), runs 1-3: 0.006806, 0.005418, 0.005848; median: 0.005848.
 
-Runtime (seconds), runs 1-3: 0.006806, 0.005418, 0.005848; median: 0.005848. It includes the MySQL lookup of Sarah's ID and the MongoDB aggregation.
+Timings include the MySQL user query, MongoDB aggregation, and Python processing.
 
 Execution plans (condensed):
 
 ```text
-MySQL:   Filter: users.name = 'Sarah' -> Table scan on users (estimated 9,987 rows)
-MongoDB: IXSCAN idx_events_user_type_time
-           user_id [1, 1], event_type ["SEARCH", "SEARCH"], occurred_at [start, end]
-         -> FETCH -> PROJECTION_DEFAULT -> GROUP, then $sort
+MySQL: Table scan on users (name = 'Sarah')
+MongoDB:
+  IXSCAN idx_events_user_type_time (user_id, event_type, occurred_at)
+  FETCH -> PROJECTION_DEFAULT -> GROUP -> PROJECTION_DEFAULT
+  $sort: total_count DESC, search_term ASC
 ```
 
-MongoDB reads only Sarah's search events in the time range, using all three parts of the index. The MySQL step scans the users table because `users.name` has no index. With 10,000 users that is cheap, and its cost does not grow with the number of events.
+MySQL scans users to identify Sarah. MongoDB uses the user/type/time index to select her search events in the time window before grouping and sorting.
 
 ### Q7. Active Carts, Last-used Devices, Item Counts, and Totals
 
