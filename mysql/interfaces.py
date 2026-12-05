@@ -54,11 +54,7 @@ def product_variants_by_ids(
 
 
 def purchased_order_products(connection: Connection) -> list[dict]:
-    """Return paid, non-cancelled order products with variant quantities combined.
-
-    For a graph snapshot, call this and product_catalog with the same connection
-    in one REPEATABLE READ transaction.
-    """
+    """Return paid, non-cancelled order products with variant quantities combined."""
     with connection.cursor() as cursor:
         # Return the summed quantity as an integer for Neo4j properties.
         cursor.execute("""

@@ -1,12 +1,10 @@
--- Create the database used by the e-commerce project.
--- IF NOT EXISTS allows this initialization script to be run repeatedly.
 CREATE DATABASE IF NOT EXISTS shop
     CHARACTER SET utf8mb4;
 
 -- Select the database for the table definitions.
 USE shop;
 
--- MySQL generates independent primary keys for business inserts.
+-- Generates independent primary keys for business inserts.
 -- The shared dataset generator may supply explicit IDs during data loading.
 -- created_at follows the project's UTC timestamp convention.
 CREATE TABLE IF NOT EXISTS users (
@@ -131,7 +129,7 @@ CREATE TABLE IF NOT EXISTS shipping_options (
 ) ENGINE=InnoDB;
 
 -- Store one order per source cart; the cart identifies the purchasing user.
--- Preserve the delivery name and charges agreed upon during checkout.
+-- Preserve the delivery method and charges agreed upon during checkout.
 -- All timestamps use UTC; actual shipment and delivery times may be unknown.
 CREATE TABLE IF NOT EXISTS orders (
     order_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -199,7 +197,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 
 -- Store at most one approved payment per order using a provider token.
 -- Confirmed, shipped, and delivered orders require one; cancelled orders may have none.
--- Never store full card numbers; use simulated provider tokens for this project.
+-- Never store full card numbers; use simulated tokens.
 -- Checkout must write the order and payment together and verify equal amounts.
 CREATE TABLE IF NOT EXISTS payments (
     payment_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -217,7 +215,7 @@ CREATE TABLE IF NOT EXISTS payments (
 ) ENGINE=InnoDB;
 
 -- Track a refund or exchange request for one purchased order item.
--- This project allows at most one request per order item.
+-- Allows at most one request per order item.
 -- Return transactions must check delivery, the return window, and quantity limits.
 -- Shipping details may be filled after the request is created.
 CREATE TABLE IF NOT EXISTS returns (
@@ -241,9 +239,9 @@ CREATE TABLE IF NOT EXISTS returns (
         CHECK (quantity > 0)
 ) ENGINE=InnoDB;
 
--- Store the monetary outcome of a REFUND request.
--- Leave the net refund NULL until completion; zero is a valid completed amount.
--- Refund transactions must calculate the net amount and enforce the fee limit.
+-- Store the outcome of a REFUND request.
+-- Leave the refund NULL until completion; zero is a valid completed amount.
+-- Refund transactions must calculate the refund amount and enforce the fee limit.
 CREATE TABLE IF NOT EXISTS return_refunds (
     return_id BIGINT NOT NULL,
     refund_amount_cents BIGINT NULL,

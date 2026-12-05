@@ -9,7 +9,7 @@ from pymysql.cursors import DictCursor
 
 
 # Load the project .env file, with process environment values taking priority.
-# Read password text literally, including any dollar signs.
+# Read password text literally.
 load_dotenv(
     Path(__file__).resolve().parents[1] / ".env",
     override=False,
@@ -34,5 +34,6 @@ def get_connection() -> pymysql.connections.Connection:
         connect_timeout=5,
         # Business operations explicitly commit or roll back their transactions.
         autocommit=False,
+        # Ensure all timestamps are in UTC and microseconds are preserved.
         init_command="SET time_zone = '+00:00'",
     )
